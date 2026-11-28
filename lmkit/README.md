@@ -9,9 +9,18 @@
 - product_db/（商品DB。版は product_db/VERSION）：pdf_text.py（PDFのテキストと画像ページ）／pdb_input.py（入力xlsxの作成・行の追加）／pdb_schema.py（入力テンプレート）／pdb.py（合わせて検査し商品DBを出す）。設定の雛形は product_db/conf_template
 - opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
+- channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.28d の版（正本）
+## 2026.11.28e の版（正本）
+- channel/sem/sem_post.py と conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）を足した（工程07 検索広告・後段、新規アカウント。docs/07_sem_後段_仕様.md）。既存のスクリプトは変えていない（sem_pre.py も同じ）。business.tsv・sem_rules.tsv・group_text.tsv の雛形も同じ。
+  - キャンペーン：指名／競合／一般_比較検討・購入／一般_課題認知テスト。競合は方針が未回答の間「方針待ち」で予算配分から外す。検索数0・登録KWの検索数100未満の候補は見送り。
+  - KW：検索数10以上、KWの採否が採用・慎重、表記の重複なし、共通の除外語を含まない。マッチタイプは指名＝完全＋フレーズ、競合・比較検討＝上位3語は完全＋フレーズ・他はフレーズ、テスト＝フレーズ。部分一致は使わない。
+  - 除外：前段の除外候補（完全一致）・交差除外（ブランド辞書の表記ゆれ）・保留中の除外・共通の除外。登録KWを止める除外は完全一致に変えるか外す。
+  - 広告文：本数・文字数（全角2）・禁止語・他社名・時点の併記・注記・根拠を検査。予算は比率だけ（仮）、テストは全体の20%まで。キャンペーンの設定（AI Maxはオン・検索語句のマッチングとテキストのカスタマイズはオフ、入札はCV数の最大化から）を出す。入稿用CSVは一時停止で出す。
+- 確認：グラマラスパッツで、広告グループ23（配信候補12・方針待ち7・見送り4）・登録KW 1,505語（1,710行）・除外181行。検査（KWの重複0、除外が登録KWを止める0、広告文NG 0、最終ページURL、予算が仮）がすべてOK。PYTHONHASHSEED を変えた2回の実行で全シートが一致。
+
+## 2026.11.28d の版
 - channel/gap.py・channel/sem/sem_pre.py・channel/sem/conf_template を足した（工程07 検索広告・前段。docs/07_sem_前段_仕様.md の07-1〜07-5）。既存のスクリプトは変えていない。
   - 対象：初期適性_SEM ◎○△の施策機会、適合性 高・中の語、基本DBの ③ 指名・競合の語（⑤は除く）。適合性 低は「除外候補KW」に残す。
   - 組み替え：指名（自社ブランドごと）／競合（競合ブランドごと）／一般（施策機会×GID）。1KW＝1候補（適合性→O3＞O4＞O2＞O1→施策機会規模）。検索数1,000未満はテーマの「その他」（比較検討・購入の語は「その他（比較検討・購入）」）、競合は「競合-その他」。
