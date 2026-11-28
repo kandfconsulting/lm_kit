@@ -54,7 +54,7 @@ for t,u in TH.items():
         continue
     c=cmp_[cmp_['テーマID']==t]
     info=c[(c['種類']=='情報')&(c['自社'].isin(['×','△']))]
-    prod=c[((c['種類'].isin(['商品','情報']))&(c['自社']=='○'))|((c['種類']=='商品')&(c['自社'].isin(['×','△']))&(c['基本フローの分類']!='商品課題'))]
+    prod=c[((c['種類'].isin(['商品','実績','情報']))&(c['自社']=='○'))|((c['種類']=='商品')&(c['自社'].isin(['×','△']))&(c['基本フローの分類']!='商品課題'))]
     push=c[c['種類'].isin(['価格','実績','オファー'])]
     issue=c[c['基本フローの分類']=='商品課題']
     for _,r in c[c['基本フローの分類'].isin(['商品課題','要確認'])].iterrows():
@@ -63,7 +63,7 @@ for t,u in TH.items():
     plan=[]
     if t.startswith('C') and tot and aw/tot>=TH_AWARE: plan.append(('O1',pd.DataFrame(columns=c.columns),['課題認知']))
     if len(info): plan.append(('O2',info,None))
-    if len(prod): plan.append(('O3',prod,['比較検討','情報探索','購入']))
+    if (prod['種類']!='実績').any(): plan.append(('O3',prod,['比較検討','情報探索','購入']))   # 実績だけでは作らない
     if len(push): plan.append(('O4',push,['比較検討','購入']))
     if len(issue): plan.append(('O5',issue,None))
     for ty,conds,st in plan:
@@ -153,8 +153,8 @@ chk.append(('opp_text.tsv の余分なID','／'.join(extra) or 'なし','OK' if 
 used=set(c['条件ID'] for c in link_c); allc=set(cmp_['条件ID']); left=sorted(allc-used)
 chk.append(('どの施策機会にも入らない条件','／'.join(left) or 'なし','OK' if not left else '要確認'))
 na=(O['自社適合性'].str.startswith('未確定')).sum(); chk.append(('未確定（自社が不明）',f"{na} 件。07で事業者に確認",'注意' if na else 'OK'))
-dc=pd.DataFrame(link_c).groupby('条件ID')['施策機会ID'].nunique(); dd=sorted(dc[dc>1].index)
-chk.append(('2つ以上の施策機会に入る条件','／'.join(dd) or 'なし','OK' if not dd else '要確認'))
+lc=pd.DataFrame(link_c); dc=lc[lc['種類']!='実績'].groupby('条件ID')['施策機会ID'].nunique(); dd=sorted(dc[dc>1].index)
+chk.append(('2つ以上の施策機会に入る条件（実績を除く）','／'.join(dd) or 'なし','OK' if not dd else '要確認'))
 nz=O[O['表現の注意'].str.startswith('（テーマに')]['施策機会ID'].tolist(); chk.append(('表現の注意がない施策機会','／'.join(nz) or 'なし','OK' if not nz else '要確認'))
 chk.append(('優先度の扱い','06の順位は需要性×自社適合性だけ。投資の優先度は07で費用・実行条件を足して決める','注意'))
 
@@ -168,8 +168,8 @@ hand=pd.DataFrame([('ファイルの種類','工程06 施策機会DB（施策に
 defs=pd.DataFrame([('施策機会','テーマ×変化の型。1テーマから複数できる'),
     ('O1 解決手段の認知',f'CEPで、課題認知の検索数がテーマの{int(TH_AWARE*100)}%以上。KWは課題認知の語'),
     ('O2 理解・不安の解消','種類「情報」の条件で自社が×・△のものがある。KWはテーマのすべての語'),
-    ('O3 比較で選ばれる','種類「商品・情報」の条件で自社が○のもの（商品で×・△のものも含める。商品課題は除く）があり、比較検討・情報探索・購入の語がある'),
-    ('O4 購入の後押し','共通の条件（価格・実績・オファー）があり、比較検討・購入の語がある。実績はO4だけに入れる'),
+    ('O3 比較で選ばれる','種類「商品・実績・情報」の条件で自社が○のもの（実績だけのテーマには作らない）（商品で×・△のものも含める。商品課題は除く）があり、比較検討・情報探索・購入の語がある'),
+    ('O4 購入の後押し','共通の条件（価格・実績・オファー）があり、比較検討・購入の語がある。実績はO3・O4の両方に入る（07で同じ訴求を重ねない）'),
     ('O5 商品の改善','基本フローの分類が「商品課題」の条件がある'),
     ('施策適性','channel_rules.tsv の変化の型×施策の表。AIOはAIOが出る割合50%未満で1段下げ。今のLPにない情報が要るときLPに（新しいページ）'),
     ('需要性',f'紐づくKWの検索数 A＝10,000以上／B＝1,000以上／C＝それ未満。括弧はCEPの伸びの判定'),
