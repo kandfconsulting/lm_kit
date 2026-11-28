@@ -54,7 +54,7 @@ for t,u in TH.items():
         continue
     c=cmp_[cmp_['テーマID']==t]
     info=c[(c['種類']=='情報')&(c['自社'].isin(['×','△']))]
-    prod=c[((c['種類'].isin(['商品','実績','情報']))&(c['自社']=='○'))|((c['種類']=='商品')&(c['自社'].isin(['×','△']))&(c['基本フローの分類']!='商品課題'))]
+    prod=c[((c['種類'].isin(['商品','情報']))&(c['自社']=='○'))|((c['種類']=='商品')&(c['自社'].isin(['×','△']))&(c['基本フローの分類']!='商品課題'))]
     push=c[c['種類'].isin(['価格','実績','オファー'])]
     issue=c[c['基本フローの分類']=='商品課題']
     for _,r in c[c['基本フローの分類'].isin(['商品課題','要確認'])].iterrows():
@@ -105,21 +105,21 @@ for o in opps:
     rows.append({'施策機会ID':o['id'],'テーマID':t,'テーマ名':o['name'],'種別':s(u.get('種別')),
         '変化の型':f"{o['ty']} {R[o['ty']]['名前']}",
         '対象の段階':'／'.join(x for x in ['課題認知','情報探索','比較検討','購入'] if x in '／'.join(o['kw']['ジャーニー'])) or '－',
-        '対象者（ペルソナ）':'／'.join(sorted(set('／'.join(o['kw']['ペルソナ'].dropna().astype(str)).split('／'))-{'','nan'})),
+        '対象者（ペルソナ）':'／'.join(sorted(set('／'.join(o['kw']['ペルソナ'].dropna().astype(str)).split('／'))-{'','nan'})) or '－（ペルソナの語なし）',
         '規模（紐づくKWの検索数）':o['vol'],'KW数':len(o['kw']),
         '代表KW':' / '.join(o['kw'].sort_values('検索数',ascending=False)['KW'].head(3)),
         '現在の状態':s(tx['現在の状態']) if tx is not None else '（未記入）',
         '理想の状態':s(tx['理想の状態']) if tx is not None else '（未記入）',
         '変化を阻害する要因':'／'.join(block+([s(tx['阻害要因の補足'])] if tx is not None and s(tx['阻害要因の補足']) else [])) or '－',
         '対応方針':R[o['ty']]['対応方針'],
-        '提供情報（訴求ポイント）':'／'.join(f"{a['テーマID']}#{a['番号']} {a['訴求ポイント']}" for a in ap) or ('（ブリーフ11）'+s(br.get('11 提供情報の候補')).replace('\n',' ') if o['ty'] in ('O1','O2') else '－'),
+        '提供情報（訴求ポイント）':'／'.join(f"{a['テーマID']}#{a['番号']} {a['訴求ポイント']}" for a in ap) or ('（ブリーフ11）'+s(br.get('11 提供情報の候補')).replace('\n',' ') if o['ty'] in ('O1','O2') else '（照合の訴求なし。07で検討）'),
         '裏付け':'／'.join(sorted(set(s(a['裏付けの強さ']) for a in ap)-{''})) or '－',
         '対応できないこと':'／'.join(f"{r['条件']}" for _,r in c.iterrows() if r['自社'] in ('×','不明') and o['ty']!='O2') or '－',
         '期待する行動':R[o['ty']]['期待する行動'],
         **{f'適性_{ch}':f[ch] for ch in CH},'適性の補足':why,
         '需要性':f"{dem}（{GROW.get(t,'')}）",'自社適合性':fitness(o),
         '取りこぼし（競合だけに届く割合）':'' if rc is None else rc['競合だけに届く割合（自社の取りこぼし）'],
-        '表現の注意':'／'.join(sorted(set(s(a['表現の注意']) for a in ap)-{''}))[:300] or '（照合の訴求なし。ブリーフの注意を見る）',
+        '表現の注意':'／'.join(sorted(set(s(a['表現の注意']) for a in (ap or [a for _,a in app[app['テーマID']==t].iterrows()]))-{''}))[:400] or '（テーマに訴求なし。ブリーフの注意を見る）',
         '確度':'案（照合・ブリーフが案）'+('／精度：'+s(u.get('精度のフラグ')) if s(u.get('精度のフラグ')) else '')+('／ブリーフの注意：'+s(br.get('注意（医療・安全）'))[:160] if s(br.get('注意（医療・安全）')) else ''),
         '文の状態':'記入済み' if tx is not None and s(tx['現在の状態']) and s(tx['理想の状態']) else '未記入'})
     for _,k in o['kw'].iterrows(): link_kw.append({'施策機会ID':o['id'],'NO':k['NO'],'KW':k['KW'],'検索数':int(k['検索数']),'ジャーニー':k['ジャーニー'],'GID':k['GID']})
@@ -153,6 +153,9 @@ chk.append(('opp_text.tsv の余分なID','／'.join(extra) or 'なし','OK' if 
 used=set(c['条件ID'] for c in link_c); allc=set(cmp_['条件ID']); left=sorted(allc-used)
 chk.append(('どの施策機会にも入らない条件','／'.join(left) or 'なし','OK' if not left else '要確認'))
 na=(O['自社適合性'].str.startswith('未確定')).sum(); chk.append(('未確定（自社が不明）',f"{na} 件。07で事業者に確認",'注意' if na else 'OK'))
+dc=pd.DataFrame(link_c).groupby('条件ID')['施策機会ID'].nunique(); dd=sorted(dc[dc>1].index)
+chk.append(('2つ以上の施策機会に入る条件','／'.join(dd) or 'なし','OK' if not dd else '要確認'))
+nz=O[O['表現の注意'].str.startswith('（テーマに')]['施策機会ID'].tolist(); chk.append(('表現の注意がない施策機会','／'.join(nz) or 'なし','OK' if not nz else '要確認'))
 chk.append(('優先度の扱い','06の順位は需要性×自社適合性だけ。投資の優先度は07で費用・実行条件を足して決める','注意'))
 
 # ---------- 出力 ----------
@@ -165,13 +168,15 @@ hand=pd.DataFrame([('ファイルの種類','工程06 施策機会DB（施策に
 defs=pd.DataFrame([('施策機会','テーマ×変化の型。1テーマから複数できる'),
     ('O1 解決手段の認知',f'CEPで、課題認知の検索数がテーマの{int(TH_AWARE*100)}%以上。KWは課題認知の語'),
     ('O2 理解・不安の解消','種類「情報」の条件で自社が×・△のものがある。KWはテーマのすべての語'),
-    ('O3 比較で選ばれる','種類「商品・実績・情報」の条件で自社が○のもの（商品で×・△のものも含める。商品課題は除く）があり、比較検討・情報探索・購入の語がある'),
-    ('O4 購入の後押し','共通の条件（価格・実績・オファー）があり、比較検討・購入の語がある'),
+    ('O3 比較で選ばれる','種類「商品・情報」の条件で自社が○のもの（商品で×・△のものも含める。商品課題は除く）があり、比較検討・情報探索・購入の語がある'),
+    ('O4 購入の後押し','共通の条件（価格・実績・オファー）があり、比較検討・購入の語がある。実績はO4だけに入れる'),
     ('O5 商品の改善','基本フローの分類が「商品課題」の条件がある'),
     ('施策適性','channel_rules.tsv の変化の型×施策の表。AIOはAIOが出る割合50%未満で1段下げ。今のLPにない情報が要るときLPに（新しいページ）'),
     ('需要性',f'紐づくKWの検索数 A＝10,000以上／B＝1,000以上／C＝それ未満。括弧はCEPの伸びの判定'),
     ('自社適合性','照合の判定から：高＝差別化の候補あり・情報を足せば応える／中＝同質・一部／未確定＝自社が不明／低＝商品課題'),
     ('06での順位','需要性→自社適合性→規模の順。投資の優先度ではない'),
+    ('規模の重なり','1つのKWは複数の施策機会に入る（O2はテーマの全KW）。施策機会の規模を足し合わせない'),
+    ('表現の注意','紐づく訴求の注意。紐づく訴求がない施策機会は、同じテーマの訴求の注意をすべて引き継ぐ'),
     ('文の状態','現在の状態・理想の状態は opp_text.tsv（Claudeが記入）。未記入でも他の列は出る')],columns=['項目','内容'])
 with pd.ExcelWriter(OUT,engine='openpyxl') as w:
     hand.to_excel(w,'引き継ぎ情報',index=False)
