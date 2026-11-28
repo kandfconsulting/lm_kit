@@ -34,7 +34,7 @@ BAN = sp(RU.get('禁止語', '')) + sp(RU.get('禁止語（案件）', '')); WAR
 NEED_T = sp(RU.get('時点が要る語', '累計／万枚')); NOTE_G = sp(RU.get('注記が要るテーマ', '')); NOTE_W = RU.get('注記の語', '補整')
 FX = float(RU.get('為替（円/USD）', '150') or 150); CVR = float(RU.get('想定CVR', '0.01') or 0.01)
 W = {k: float(v) for k, v in (x.split('=') for x in sp(RU.get('採否の重み', '採用候補=1／慎重（テスト）=0.3')))}
-TEST_CAP = float(RU.get('テストの予算の上限比率', '0.2') or 0.2)
+CSH = {k: float(v) for k, v in (x.split('=') for x in sp(RU.get('キャンペーンの予算比率', '指名=0.2／一般_比較検討・購入=0.6／一般_課題認知テスト=0.2／競合=0')))}
 TEST_W = int(RU.get('テストの期間（週）', '4') or 4); BROAD_CV = int(RU.get('部分一致を試す月間CV', '20') or 20)
 BID0 = RU.get('入札（開始時）', 'コンバージョン数の最大化（目標なし）')
 POSTREQ = [x.split('＝', 1) + [''] if '＝' not in x else x.split('＝', 1) for x in sp(RU.get('後段の入力依頼', ''))]
@@ -141,11 +141,16 @@ def wt(r):
     if r['状態'] != '配信候補' or r['上限CPCの目安（円）'] is None: return 0.0
     return r['登録KWの検索数'] * float(r['上限CPCの目安（円）']) * W.get(r['採否'], 0)
 T['配分の重み'] = T.apply(wt, axis=1)
-tw = T.loc[T['キャンペーン名'] == '一般_課題認知テスト', '配分の重み'].sum(); ow = T['配分の重み'].sum() - tw
-if tw and ow and tw / (tw + ow) > TEST_CAP:   # テストは全体の上限比率まで
-    T.loc[T['キャンペーン名'] == '一般_課題認知テスト', '配分の重み'] *= (TEST_CAP / (1 - TEST_CAP)) * ow / tw
-tot = T['配分の重み'].sum()
-T['配分の比率'] = (T['配分の重み'] / tot).round(4) if tot else 0
+# キャンペーンの比率を先に決め（配信候補がないキャンペーンの分は他に比率で配り直す）、中は重みで分ける
+live = {c: T.loc[(T['キャンペーン名'] == c), '配分の重み'].sum() for c in T['キャンペーン名'].unique()}
+csh = {c: CSH.get(c, 0.0) for c, v in live.items() if v > 0}
+cs_tot = sum(csh.values())
+CAMP_SHARE = {c: (v / cs_tot if cs_tot else 0.0) for c, v in csh.items()}
+def share(r):
+    c = r['キャンペーン名']; v = live.get(c, 0)
+    return round(CAMP_SHARE.get(c, 0.0) * r['配分の重み'] / v, 4) if v else 0.0
+T['配分の比率'] = T.apply(share, axis=1)
+tot = T['配分の比率'].sum()
 T['月の予算（円）'] = (T['配分の比率'] * BUDGET).round(-2) if BUDGET else '（月間予算の入力待ち）'
 T['予算・入札の状態'] = '目標CPAあり' if CPA is not None else '仮（目標CPAの入力なし）'
 if len(R):
@@ -353,7 +358,7 @@ defs = pd.DataFrame([
     ('除外の調整', '除外語が登録KWを止めるとき、フレーズ一致→完全一致に変える。完全一致でも止めるときは除外しない（判定は文字の並びで保守的に行う）'),
     ('広告文の検査', f"本数（見出し{H_MIN}〜{H_MAX}・説明文{D_MIN}〜{D_MAX}）、文字数（半角換算。全角は2）、禁止語、他社名、同じ文の重複、代表KWを含む見出し、根拠（訴求の番号・LP:パーツ番号・定型）"),
     ('上限CPCの目安', f"登録KWのCPC（USD）を検索数で加重平均し×{FX:g}円。目標CPAがあれば 目標CPA×想定CVR（{CVR:g}）を上限。自動入札では上限として使わず、配分と見積もりの参考"),
-    ('配分の比率', '登録KWの検索数×上限CPCの目安×採否の重み（' + '／'.join(f"{k}={v:g}" for k, v in W.items()) + f'）。課題認知テストは全体の{TEST_CAP:.0%}までに抑える。方針待ち・見送りは0'),
+    ('配分の比率', 'キャンペーンの比率（' + '／'.join(f"{k}={v:g}" for k, v in CSH.items()) + '）を先に決め、配信候補がないキャンペーンの分は他に比率で配り直す。キャンペーンの中は 登録KWの検索数×上限CPCの目安×採否の重み（' + '／'.join(f"{k}={v:g}" for k, v in W.items()) + '）で分ける。方針待ち・見送りは0'),
     ('AI Max', 'ブランド設定を使うためオン。検索語句のマッチングは広告グループでオフ、テキストのカスタマイズはオフ（初期）'),
     ('事実と仮説', 'KW・検索数・CPC＝観測（LM）／マッチタイプ・除外・配分＝ルールの判定（案）／広告文＝Claudeの案（事業者の確認待ち）／効果＝配信しないと分からない')], columns=['項目', '内容'])
 AD = AT.copy()

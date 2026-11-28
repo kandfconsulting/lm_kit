@@ -12,7 +12,11 @@
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.28e の版（正本）
+## 2026.11.29 の版（正本）
+- channel/sem/sem_post.py の予算配分を変えた：キャンペーンの比率を先に決め（post_rules.tsv「キャンペーンの予算比率」、既定 指名20%・一般_比較検討・購入60%・一般_課題認知テスト20%・競合0%。配信候補がないキャンペーンの分は他に比率で配り直す）、キャンペーンの中を重みで分ける。「テストの予算の上限比率」は廃止。他のスクリプトは変えていない。
+- 確認：グラマラスパッツで、キャンペーンの比率が 指名0.20・比較検討0.60・テスト0.20（丸め）になり、変わったのは「キャンペーン」「広告グループ」の配分の比率と、「後段のルール」「定義」の該当行だけで、他の全シートが 2026.11.28e と一致。PYTHONHASHSEED を変えた2回の実行で全シートが一致。
+
+## 2026.11.28e の版
 - channel/sem/sem_post.py と conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）を足した（工程07 検索広告・後段、新規アカウント。docs/07_sem_後段_仕様.md）。既存のスクリプトは変えていない（sem_pre.py も同じ）。business.tsv・sem_rules.tsv・group_text.tsv の雛形も同じ。
   - キャンペーン：指名／競合／一般_比較検討・購入／一般_課題認知テスト。競合は方針が未回答の間「方針待ち」で予算配分から外す。検索数0・登録KWの検索数100未満の候補は見送り。
   - KW：検索数10以上、KWの採否が採用・慎重、表記の重複なし、共通の除外語を含まない。マッチタイプは指名＝完全＋フレーズ、競合・比較検討＝上位3語は完全＋フレーズ・他はフレーズ、テスト＝フレーズ。部分一致は使わない。
