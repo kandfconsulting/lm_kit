@@ -42,7 +42,9 @@ BIZ = rd('business.tsv', False); bv = dict(zip(BIZ['項目'], BIZ['値'])) if le
 CPA = num(bv.get('目標CPA', '')); BUDGET = num(bv.get('月間予算', '')); KPOL = s(bv.get('競合名での出稿の方針', ''))
 LPT = rd('lp.tsv'); LPU = dict(zip(LPT['LP'], LPT['URL']))
 BR = rd('brands.tsv'); NEG = rd('negatives.tsv', False)
-AT = rd('ad_text.tsv', False); TT = rd('test_text.tsv', False)
+AT = rd('ad_text.tsv', False); TT = rd('test_text.tsv', False); AS = rd('asset_text.tsv', False)
+TAXOK = sp(RU.get('税込の語', '税込')); TAXNG = sp(RU.get('税抜の語', '税別／税抜'))
+SNIP_H = sp(RU.get('構造化スニペットのヘッダー', 'タイプ／スタイル／モデル／ブランド／サービス／コース／設備'))
 
 norm = lambda x: re.sub(r'[\s　]', '', unicodedata.normalize('NFKC', str(x))).lower()
 def variants(rows):
@@ -217,6 +219,8 @@ def chk_ads(g):
     allt = ' '.join(a['文'])
     ban = [w for w in BAN if norm(w) in norm(allt)]; add('禁止語', '／'.join(ban) or 'なし', 'OK' if not ban else 'NG')
     warn = [w for w in WARN if norm(w) in norm(allt)]; add('注意語（人が確認）', '／'.join(warn) or 'なし', '注意' if warn else 'OK')
+    tx = [t for t in a['文'] if re.search(r'\d[\d,]*円', t) and not any(w in t for w in TAXOK)]
+    add('価格の総額表示（税込）', '／'.join(tx) or 'OK', 'OK' if not tx else 'NG')
     nt = [t for t in a['文'] if any(w in t for w in NEED_T) and '時点' not in t]
     add('時点の併記（累計など）', '／'.join(nt) or 'OK', 'OK' if not nt else 'NG')
     if any(t in s(GROW.at[g, 'テーマID']) for t in NOTE_G):
@@ -235,9 +239,45 @@ def chk_ads(g):
     return out
 ADCHK = pd.DataFrame([x for g in T.loc[T['状態'] != '見送り', '広告グループ候補ID'] for x in chk_ads(g)], columns=['広告グループID', '検査', '結果', '判定'])
 
+# ---------- 07-9c アセット ----------
+ALIM = {'サイトリンク': (25, 35), 'コールアウト': (25, None), '構造化スニペット': (25, None), 'ビジネス名': (25, None), '価格': (25, 25)}
+AMIN = {'サイトリンク': 2, 'コールアウト': 2, '構造化スニペット': 3, '価格': 3}
+def chk_assets():
+    out = []
+    def add(kind, item, res, ok): out.append({'種類': kind, '検査': item, '結果': res, '判定': ok})
+    if not len(AS):
+        add('全体', 'asset_text.tsv', 'なし', '要記入'); return out
+    for kind in ['サイトリンク', 'コールアウト', '構造化スニペット', 'ビジネス名', '価格']:
+        a = AS[AS['種類'] == kind]
+        if kind in AMIN: add(kind, '本数', f'{len(a)}（最少 {AMIN[kind]}）', 'OK' if len(a) >= AMIN[kind] else ('見送り' if len(a) == 0 else 'NG'))
+        if a.empty: continue
+        t_lim, d_lim = ALIM[kind]
+        over = [f"{t}（{width(t)}）" for t in a['文'] if width(t) > t_lim]
+        if d_lim: over += [f"{t}（{width(t)}）" for c in ('説明1', '説明2') for t in a.get(c, []) if s(t) and width(t) > d_lim]
+        add(kind, f'文字数（半角{t_lim}' + (f'・説明{d_lim}' if d_lim else '') + '）', '／'.join(over) or 'すべて以内', 'OK' if not over else 'NG')
+        allt = ' '.join(' '.join(s(x) for x in r) for _, r in a.iterrows())
+        ban = [w for w in BAN if norm(w) in norm(allt)]; add(kind, '禁止語', '／'.join(ban) or 'なし', 'OK' if not ban else 'NG')
+        comp = [v for v in COMP if norm(v) in norm(allt)]; add(kind, '他社名', '／'.join(comp) or 'なし', 'OK' if not comp else 'NG')
+        tx = [t for t in a['文'].tolist() + a.get('説明1', pd.Series(dtype=str)).tolist() if re.search(r'\d[\d,]*円', s(t)) and not any(w in s(t) for w in TAXOK)]
+        add(kind, '価格の総額表示（税込）', '／'.join(tx) or 'OK', 'OK' if not tx else 'NG')
+        bad = [t for t, b in zip(a['文'], a['根拠']) if not (b in appeal_ids or re.fullmatch(r'(LP|URL):\S+(／(LP|URL):\S+)*', b) or b == '定型')]
+        add(kind, '根拠', '／'.join(bad) or 'すべてあり', 'OK' if not bad else 'NG')
+        if kind == 'サイトリンク':
+            nu = [t for t, u in zip(a['文'], a.get('URL', [''] * len(a))) if not s(u).startswith('http')]
+            du = a.get('URL', pd.Series(dtype=str)); dd = du[du.duplicated()].tolist()
+            add(kind, 'リンク先URL', '／'.join(nu) or ('重複：' + '／'.join(dd) if dd else 'すべて別のURL'), 'OK' if not nu and not dd else 'NG')
+        if kind == '構造化スニペット':
+            hs = sorted(set(a['ヘッダー'])) if 'ヘッダー' in a else []
+            badh = [h for h in hs if h not in SNIP_H]
+            add(kind, 'ヘッダー', '／'.join(hs) + ('（使えないヘッダー：' + '／'.join(badh) + '）' if badh else ''), 'OK' if not badh else 'NG')
+    return out
+ASCHK = pd.DataFrame(chk_assets(), columns=['種類', '検査', '結果', '判定'])
+
 if mode == 'check':
     ng = ADCHK[ADCHK['判定'] == 'NG']
-    print(ng.to_string() if len(ng) else '広告文の検査：NGなし'); sys.exit()
+    print(ng.to_string() if len(ng) else '広告文の検査：NGなし')
+    na = ASCHK[ASCHK['判定'] == 'NG']
+    print(na.to_string() if len(na) else 'アセットの検査：NGなし'); sys.exit()
 
 if mode == 'sheet':
     out = ['# 記入：ad_text.tsv（広告文）と test_text.tsv（テストの仮説）', '',
@@ -317,6 +357,7 @@ for _, r in act.iterrows():
     rsa.append(row)
 RC = ['Campaign', 'Ad Group', 'Ad type', 'Status', 'Final URL'] + [f'Headline {i}' for i in range(1, H_MAX + 1)] + [f'Description {i}' for i in range(1, D_MAX + 1)] + ['Path 1', 'Path 2']
 CSVS['rsa.csv'] = pd.DataFrame(rsa).reindex(columns=RC)
+CSVS['assets.csv'] = AS.copy() if len(AS) else pd.DataFrame()   # 列は asset_text.tsv のまま（広告エディタの列名は取り込み時に合わせる）
 
 # ---------- 検査 ----------
 chk = []
@@ -329,6 +370,8 @@ stop = sum(1 for _, n in N.iterrows() for kw, c in regkw if (n['範囲'] == 'ア
 chk.append(('除外語が登録KWを止めない', f'{stop}件（調整：{len(CONF_LOG)}件は「除外の調整」）', 'OK' if stop == 0 else 'NG'))
 ng_ad = ADCHK[ADCHK['判定'] == 'NG']
 chk.append(('広告文の検査', f"NG {len(ng_ad)}件・注意 {(ADCHK['判定']=='注意').sum()}件", 'OK' if len(ng_ad) == 0 else 'NG'))
+ng_as = ASCHK[ASCHK['判定'] == 'NG']
+chk.append(('アセットの検査', f"NG {len(ng_as)}件・見送り {(ASCHK['判定']=='見送り').sum()}件", 'OK' if len(ng_as) == 0 and len(AS) else ('要記入' if not len(AS) else 'NG')))
 noad = [g for g in act['広告グループ候補ID'] if len(AT) == 0 or (AT['広告グループID'] == g).sum() == 0]
 chk.append(('広告文のない広告グループ', '／'.join(noad) or 'なし', 'OK' if not noad else 'NG'))
 nourl = [r['Ad Group'] for r in rsa if not r['Final URL']]
@@ -360,6 +403,8 @@ defs = pd.DataFrame([
     ('上限CPCの目安', f"登録KWのCPC（USD）を検索数で加重平均し×{FX:g}円。目標CPAがあれば 目標CPA×想定CVR（{CVR:g}）を上限。自動入札では上限として使わず、配分と見積もりの参考"),
     ('配分の比率', 'キャンペーンの比率（' + '／'.join(f"{k}={v:g}" for k, v in CSH.items()) + '）を先に決め、配信候補がないキャンペーンの分は他に比率で配り直す。キャンペーンの中は 登録KWの検索数×上限CPCの目安×採否の重み（' + '／'.join(f"{k}={v:g}" for k, v in W.items()) + '）で分ける。方針待ち・見送りは0'),
     ('AI Max', 'ブランド設定を使うためオン。検索語句のマッチングは広告グループでオフ、テキストのカスタマイズはオフ（初期）'),
+    ('アセット', 'サイトリンク（文 半角25・説明 半角35、リンク先は別のURL、最少2）／コールアウト（半角25、最少2）／構造化スニペット（ヘッダーはGoogleの決まった一覧から、値 半角25・最少3）／ビジネス名（半角25）／価格（最少3。足りなければ見送り）。画像・ロゴは事業者の元データを使う（LPの切り出しは使わない）'),
+    ('価格の総額表示', '広告文・アセットで円の金額を書く文には「税込」を入れる（消費税法の総額表示義務。インターネット広告も対象）'),
     ('事実と仮説', 'KW・検索数・CPC＝観測（LM）／マッチタイプ・除外・配分＝ルールの判定（案）／広告文＝Claudeの案（事業者の確認待ち）／効果＝配信しないと分からない')], columns=['項目', '内容'])
 AD = AT.copy()
 if len(AD):
@@ -381,6 +426,8 @@ with pd.ExcelWriter(OUT, engine='openpyxl') as w:
     CONF_LOG.to_excel(w, '除外の調整', index=False)
     AD.to_excel(w, '広告文（RSA）', index=False)
     ADCHK.to_excel(w, '広告文の検査', index=False)
+    (AS.assign(**{'文字数（半角換算）': AS['文'].map(width)}) if len(AS) else AS).to_excel(w, 'アセット', index=False)
+    ASCHK.to_excel(w, 'アセットの検査', index=False)
     TP.to_excel(w, 'テスト計画', index=False)
     REQ.to_excel(w, '事業者への入力依頼', index=False)
     pd.DataFrame([(k, v) for k, v in RU.items()], columns=['項目', '値']).to_excel(w, '後段のルール', index=False)
