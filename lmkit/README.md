@@ -10,9 +10,16 @@
 - opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
+- channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29e の版（正本）
+## 2026.11.29f の版（正本）
+- channel/sem/explain.py を足した（検索広告の説明資料の前処理）。他のスクリプトは変えていない。
+  - 読む：p1 基本DB・p2 ペルソナCEP・p3 照合_訴求・p4 施策機会DB・SEM前段・SEM後段（それぞれ日付が最も新しいもの）。
+  - 出す：説明サマリー.md（前提・消費者・事業者・施策機会・戦略・戦術・具体・未確定とテスト・図の一覧）、図5枚（流れと件数／テーマ×変化の型の採否／キャンペーンと広告グループ／予算の比率／保留の量と理由）、図データ.json。
+- 確認：グラマラスパッツで要約は約1万字。図を目で確かめた。PYTHONHASHSEED を変えた2回の実行で要約が一致。
+
+## 2026.11.29e の版
 - スクリプトは 2026.11.29d と同じ。docs/07_sem_前段_仕様.md・07_sem_後段_仕様.md の工程名と置き場所だけを変えた：プロセス4から先は施策名で呼ぶ（検索広告・前段／検索広告・後段）、置き場所は ch/sem/。必須の入力がなければ止め、あると使う入力（他の施策の出力）は反映する。旧名（プロセス5・6、p5/sem/）の案件はフォルダを移さない。
 - 確認：lmkit/ の差分は VERSION と README だけ。
 
