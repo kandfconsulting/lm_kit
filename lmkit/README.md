@@ -12,7 +12,15 @@
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29c の版（正本）
+## 2026.11.29d の版（正本）
+- channel/sem/sem_post.py の入稿用CSVを広告エディタのヘルプ（CSV file columns・Prepare a CSV file）に合わせた。他のスクリプトとxlsxの中身は変えていない（引き継ぎ情報の「入稿用CSV」の説明だけ）。
+  - 列名：Campaign type・Networks（Google Search）・Bid strategy type・Campaign status・Language・Location／Location ID・Campaign daily budget（予算があるときだけ）・Ad group・Ad group status・Keyword・Criterion type・Headline 1〜15・Description 1〜4・Path 1/2・Final URL・Link text・Description line 1/2・Callout text・Header・Snippet values・Business name。
+  - 除外は Criterion type「Campaign negative phrase／exact」。共通の除外も全キャンペーンのキャンペーン除外として出す（共有リストの列はヘルプで確かめられないため）。
+  - アセットは Campaign に <Account-level>（アカウント単位）。サイトリンク・コールアウト・構造化スニペット（ヘッダーは英語）・ビジネス名を別ファイルで出す。
+  - 保存は Unicode（UTF-16・タブ区切り）。ファイル名は取り込みの順（1_campaigns〜9_business_name）。upload/README.txt に手順とヘルプで確かめられなかった値を書く。
+- 確認：グラマラスパッツで、xlsx の全シートが前の版と同じ（引き継ぎ情報の1行を除く）。PYTHONHASHSEED を変えた2回の実行で xlsx と CSV が一致。広告エディタでの取り込みはまだ（手元で要確認）。
+
+## 2026.11.29c の版
 - channel/sem/sem_post.py：negatives.tsv の範囲にキャンペーン名とその先頭（例：「一般」＝一般_比較検討・購入と一般_課題認知テストの両方）を書けるようにし、範囲の中でその語を含む登録KWを登録しない（negatives.tsv は登録KWより優先）。キャンペーン単位の除外は種類「案件の除外」。登録しない理由の文言を「除外語（negatives.tsv）を含む」に改めた。他のスクリプトは変えていない。
 - 確認：グラマラスパッツで、同じ設定なら前の版との差は「登録しない語」の理由の文言と「定義」の1行だけ。範囲「一般」の除外（ライザップ）で一般の7語、範囲「指名」の除外（ブラ）で指名の2語が登録されなくなることを確かめた。PYTHONHASHSEED を変えた2回の実行で全シートが一致。
 

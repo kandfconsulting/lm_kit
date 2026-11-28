@@ -337,31 +337,59 @@ for item, why in POSTREQ:
 REQ['番号'] = [f"Q{i+1:02d}" for i in range(len(REQ))]
 
 # ---------- 入稿用CSV（Google 広告エディタ） ----------
+# 列名は広告エディタのヘルプ「CSV file columns」に合わせる。保存は Unicode（UTF-16・タブ区切り）。キャンペーンは一時停止で入稿する
 CSVS = {}
-cam_rows = [{'Campaign': c, 'Campaign Type': 'Search', 'Networks': 'Google search', 'Budget': (r['月の予算（円）'] / 30.4 if isinstance(r['月の予算（円）'], float) else ''),
-             'Bid Strategy Type': 'Maximize conversions', 'Campaign Status': 'Paused', 'Language': 'ja', 'Location': 'Japan'} for c, r in CS.set_index('キャンペーン').iterrows()]
-CSVS['campaigns.csv'] = pd.DataFrame(cam_rows)
+cam_rows = []
+for c, r in CS.set_index('キャンペーン').iterrows():
+    row = {'Campaign': c, 'Campaign type': 'Search', 'Networks': 'Google Search', 'Bid strategy type': 'Maximize conversions',
+           'Campaign status': 'Paused', 'Language': 'ja', 'Location': 'Japan', 'Location ID': '2392'}
+    if isinstance(r['月の予算（円）'], float) and r['月の予算（円）'] > 0: row['Campaign daily budget'] = round(r['月の予算（円）'] / 30.4)
+    cam_rows.append(row)
+CSVS['1_campaigns.csv'] = pd.DataFrame(cam_rows)
 act = T[T['状態'] != '見送り']
-CSVS['ad_groups.csv'] = pd.DataFrame([{'Campaign': r['キャンペーン名'], 'Ad Group': r['広告グループ名'], 'Ad Group Status': 'Enabled' if r['状態'] == '配信候補' else 'Paused'} for _, r in act.iterrows()])
+CSVS['2_ad_groups.csv'] = pd.DataFrame([{'Campaign': r['キャンペーン名'], 'Ad group': r['広告グループ名'], 'Ad group status': 'Enabled' if r['状態'] == '配信候補' else 'Paused'} for _, r in act.iterrows()])
 MT = {'完全一致': 'Exact', 'フレーズ一致': 'Phrase', '部分一致': 'Broad'}
 kwr = R[R['広告グループ候補ID'].isin(act['広告グループ候補ID'])] if len(R) else R
-CSVS['keywords.csv'] = pd.DataFrame([{'Campaign': r['キャンペーン'], 'Ad Group': r['広告グループ名'], 'Keyword': r['KW'], 'Criterion Type': MT[r['マッチタイプ']], 'Status': 'Enabled'} for _, r in kwr.iterrows()])
-CSVS['negatives_campaign.csv'] = pd.DataFrame([{'Campaign': r['範囲'], 'Keyword': r['除外語'], 'Criterion Type': 'Negative ' + MT.get(r['マッチタイプ'], 'Phrase')} for _, r in N[N['範囲'] != 'アカウント'].iterrows()])
-CSVS['negatives_account_list.csv'] = pd.DataFrame([{'Shared Set Name': '共通の除外', 'Keyword': r['除外語'], 'Criterion Type': 'Negative ' + MT.get(r['マッチタイプ'], 'Phrase')} for _, r in N[N['範囲'] == 'アカウント'].iterrows()])
+CSVS['3_keywords.csv'] = pd.DataFrame([{'Campaign': r['キャンペーン'], 'Ad group': r['広告グループ名'], 'Keyword': r['KW'], 'Criterion type': MT[r['マッチタイプ']], 'Status': 'Enabled'} for _, r in kwr.iterrows()])
+# 除外：アカウント単位の共通の除外も、確実に取り込めるよう全キャンペーンのキャンペーン除外として出す（アカウントの除外リストにするのは管理画面で）
+neg_rows = []
+for _, r in N.iterrows():
+    for c in (camps if r['範囲'] == 'アカウント' else [r['範囲']]):
+        neg_rows.append({'Campaign': c, 'Keyword': r['除外語'], 'Criterion type': 'Campaign negative ' + MT.get(r['マッチタイプ'], 'Phrase').lower()})
+CSVS['4_negatives.csv'] = pd.DataFrame(neg_rows).drop_duplicates()
 rsa = []
 for _, r in act.iterrows():
     a = AT[AT['広告グループID'] == r['広告グループ候補ID']] if len(AT) else pd.DataFrame(columns=['種類', '文'])
     if a.empty: continue
-    row = {'Campaign': r['キャンペーン名'], 'Ad Group': r['広告グループ名'], 'Ad type': 'Responsive search ad', 'Status': 'Enabled',
+    row = {'Campaign': r['キャンペーン名'], 'Ad group': r['広告グループ名'], 'Ad type': 'Responsive search ad', 'Status': 'Enabled',
            'Final URL': LPU.get(next((x for x in sp(r['使うLP']) if x in LPU), ''), '')}
     for i, t in enumerate(a[a['種類'] == '見出し']['文'], 1): row[f'Headline {i}'] = t
     for i, t in enumerate(a[a['種類'] == '説明文']['文'], 1): row[f'Description {i}'] = t
     p = a[a['種類'].str.startswith('パス')]['文'].tolist()
     row['Path 1'] = p[0] if p else ''; row['Path 2'] = p[1] if len(p) > 1 else ''
     rsa.append(row)
-RC = ['Campaign', 'Ad Group', 'Ad type', 'Status', 'Final URL'] + [f'Headline {i}' for i in range(1, H_MAX + 1)] + [f'Description {i}' for i in range(1, D_MAX + 1)] + ['Path 1', 'Path 2']
-CSVS['rsa.csv'] = pd.DataFrame(rsa).reindex(columns=RC)
-CSVS['assets.csv'] = AS.copy() if len(AS) else pd.DataFrame()   # 列は asset_text.tsv のまま（広告エディタの列名は取り込み時に合わせる）
+RC = ['Campaign', 'Ad group', 'Ad type', 'Status', 'Final URL'] + [f'Headline {i}' for i in range(1, H_MAX + 1)] + [f'Description {i}' for i in range(1, D_MAX + 1)] + ['Path 1', 'Path 2']
+CSVS['5_rsa.csv'] = pd.DataFrame(rsa).reindex(columns=RC)
+SNIP_EN = {'タイプ': 'Types', 'スタイル': 'Styles', 'モデル': 'Models', 'ブランド': 'Brands', 'サービス': 'Service catalog', 'コース': 'Courses', '設備': 'Amenities'}
+def lvl(sc): return '<Account-level>' if s(sc) in ('', 'アカウント') else s(sc)
+if len(AS):
+    sl = AS[AS['種類'] == 'サイトリンク']
+    CSVS['6_sitelinks.csv'] = pd.DataFrame([{'Campaign': lvl(r['範囲']), 'Link text': r['文'], 'Description line 1': r['説明1'], 'Description line 2': r['説明2'], 'Final URL': r['URL']} for _, r in sl.iterrows()])
+    co = AS[AS['種類'] == 'コールアウト']
+    CSVS['7_callouts.csv'] = pd.DataFrame([{'Campaign': lvl(r['範囲']), 'Callout text': r['文']} for _, r in co.iterrows()])
+    sn = AS[AS['種類'] == '構造化スニペット']
+    CSVS['8_snippets.csv'] = pd.DataFrame([{'Campaign': lvl(sc), 'Header': SNIP_EN.get(h, h), 'Snippet values': ';'.join(g['文'])} for (sc, h), g in sn.groupby(['範囲', 'ヘッダー'], sort=False)])
+    bn = AS[AS['種類'] == 'ビジネス名']
+    CSVS['9_business_name.csv'] = pd.DataFrame([{'Campaign': lvl(r['範囲']), 'Business name': r['文']} for _, r in bn.iterrows()])
+README_UP = """広告エディタへの取り込み（Google 広告エディタ → アカウント → インポート → ファイルから）
+- 番号の順に取り込む：1 キャンペーン → 2 広告グループ → 3 キーワード → 4 除外 → 5 RSA → 6〜9 アセット
+- 形式：Unicode（UTF-16・タブ区切り）。列名は英語（ヘルプ「CSV file columns」に合わせた）。取り込み画面で列名が「インポートしない」になった列は、ドロップダウンで正しい列を選ぶ
+- キャンペーンは一時停止（Paused）で入る。予算が入っていないときは取り込み後に入れる（1日の予算は0より大きくする）
+- 共通の除外は、全キャンペーンのキャンペーン除外として入れている。アカウント単位の除外リストにする場合は管理画面で作り、キャンペーン除外を消す
+- アセットの <Account-level> はアカウント単位の意味
+- ヘルプで確かめられなかった値（取り込み時に要確認）：Location ID 2392（日本）、Bid strategy type の Maximize conversions、Ad type の Responsive search ad、構造化スニペットのヘッダー（Types）と値の区切り（;）、Criterion type の Campaign negative phrase/exact
+- AI Max・ブランド設定・テキストのカスタマイズのオフは、取り込み後に管理画面（またはエディタのキャンペーン設定）で行う（xlsx の「キャンペーン」シート）
+"""
 
 # ---------- 検査 ----------
 chk = []
@@ -395,7 +423,7 @@ hand = pd.DataFrame([
     ('前提', '新規のアカウント（CV実績なし）。既存アカウントの改善は別の仕様。保留の候補は設計しない（前段の作り直しを待つ）'),
     ('件数', f"キャンペーン {len(CS)}・広告グループ {len(T)}（配信候補 {(T.状態=='配信候補').sum()}・方針待ち {(T.状態=='方針待ち').sum()}・見送り {(T.状態=='見送り').sum()}）・登録KW {R['NO'].nunique() if len(R) else 0}語・除外 {len(N)}"),
     ('状態', '案。入稿は一時停止で行い、事業者の確認（表現・予算・CV計測）のあとで開始。予算・入札は' + ('仮（目標CPAの入力なし）' if CPA is None else '目標CPAあり')),
-    ('入稿用CSV', 'upload/（Google 広告エディタで取り込む。campaigns → ad_groups → keywords → negatives → rsa の順）')], columns=['項目', '内容'])
+    ('入稿用CSV', 'upload/（Google 広告エディタで番号の順に取り込む。Unicode・タブ区切り。手順と要確認の値は upload/README.txt）')], columns=['項目', '内容'])
 defs = pd.DataFrame([
     ('キャンペーン', '指名／競合／一般_比較検討・購入（前段の採用候補）／一般_課題認知テスト（前段の慎重）。分ける理由は予算・入札・指名の別だけ'),
     ('広告グループの状態', f'配信候補／方針待ち（競合名での出稿の方針が未回答）／見送り（検索数0・登録KWの検索数{GMIN}未満・方針で不可）'),
@@ -448,6 +476,9 @@ for ws in wb.worksheets:
         for c in col[1:]: c.alignment = Alignment(wrap_text=True, vertical='top')
 wb.save(OUT)
 up = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'upload'); os.makedirs(up, exist_ok=True)
+for f in os.listdir(up):
+    if f.endswith('.csv'): os.remove(os.path.join(up, f))
 for name, df in CSVS.items():
-    df.to_csv(os.path.join(up, name), index=False, encoding='utf-8-sig', quoting=csv.QUOTE_MINIMAL)
+    df.to_csv(os.path.join(up, name), index=False, sep='\t', encoding='utf-16', quoting=csv.QUOTE_MINIMAL)
+open(os.path.join(up, 'README.txt'), 'w', encoding='utf-8').write(README_UP)
 print(OUT); [print('  ', *x) for x in chk]
