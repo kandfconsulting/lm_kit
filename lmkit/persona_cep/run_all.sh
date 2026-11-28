@@ -1,0 +1,8 @@
+#!/bin/bash
+# 使い方: bash run_all.sh 基本DB.xlsx 出力.xlsx 設定フォルダ
+set -e; DB="$1"; OUT="$2"; C="$3"; D="$(dirname "$0")"
+python3 -I -W ignore "$D/p2.py" "$DB" "$OUT"
+python3 -I -W ignore "$D/cep2.py" "$DB" "$OUT" "$C/cep_text.tsv" "$C/persona_dict.tsv" "$C/shudan_tags.tsv"
+python3 -I -W ignore "$D/persona2.py" "$DB" "$OUT" "$C/persona_dict.tsv" "$C/persona_names.tsv"
+python3 -I -W ignore "$D/growth.py" "$DB" "$OUT"
+python3 -I "$D/fmt.py" "$OUT"
