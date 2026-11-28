@@ -8,9 +8,18 @@
 - common.py（基本DBを1回だけ読み、中間ファイルから読む）
 - product_db/（商品DB。版は product_db/VERSION）：pdf_text.py（PDFのテキストと画像ページ）／pdb_input.py（入力xlsxの作成・行の追加）／pdb_schema.py（入力テンプレート）／pdb.py（合わせて検査し商品DBを出す）。設定の雛形は product_db/conf_template
 - opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
+- channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.28c の版（正本）
+## 2026.11.28d の版（正本）
+- channel/gap.py・channel/sem/sem_pre.py・channel/sem/conf_template を足した（工程07 検索広告・前段。docs/07_sem_前段_仕様.md の07-1〜07-5）。既存のスクリプトは変えていない。
+  - 対象：初期適性_SEM ◎○△の施策機会、適合性 高・中の語、基本DBの ③ 指名・競合の語（⑤は除く）。適合性 低は「除外候補KW」に残す。
+  - 組み替え：指名（自社ブランドごと）／競合（競合ブランドごと）／一般（施策機会×GID）。1KW＝1候補（適合性→O3＞O4＞O2＞O1→施策機会規模）。検索数1,000未満はテーマの「その他」（比較検討・購入の語は「その他（比較検討・購入）」）、競合は「競合-その他」。
+  - 採否はKWごとにルールで決め、候補は検索数が最も多い採否。優先度＝施策対象規模×CPC×重み（目標CPAがない間は「仮」）。
+  - 充足判定は gap.py（状態：充足・不足・保留・見送り、不足は4分類）。追加調査（keyword_info・serp）は呼び出し回数の見積もりだけ出し、実行は確認してから。
+- 確認：グラマラスパッツで候補36（指名2・競合7・一般27）・割当2,535語・除外候補42件。検査（KWの重複割当0、SEM対象の施策機会29がすべて候補か除外に入る、採用候補に遷移先LP、未確定は「仮」）がすべてOK。PYTHONHASHSEED を変えた2回の実行で全シートが一致。
+
+## 2026.11.28c の版
 - opportunity/opp.py を第三者レビューに沿って直した（他のスクリプトは変えていない）。
   - KW対応に「KWの関連性（直接・代替手段・一般）」「施策機会との適合性（高・中・低）」「KWの役割」「判定理由」を足した。語は設定の kw_terms.tsv と brands.tsv（p2/conf の写し）で判定する。採用・除外は07で決める。
   - 「変化を阻害する要因」を「消費者側の阻害要因」（opp_text.tsv の列。旧名「阻害要因の補足」も読む）と「事業者側の対応不足」（照合から自動）に分けた。
