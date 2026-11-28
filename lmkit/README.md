@@ -12,7 +12,11 @@
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29d の版（正本）
+## 2026.11.29e の版（正本）
+- スクリプトは 2026.11.29d と同じ。docs/07_sem_前段_仕様.md・07_sem_後段_仕様.md の工程名と置き場所だけを変えた：プロセス4から先は施策名で呼ぶ（検索広告・前段／検索広告・後段）、置き場所は ch/sem/。必須の入力がなければ止め、あると使う入力（他の施策の出力）は反映する。旧名（プロセス5・6、p5/sem/）の案件はフォルダを移さない。
+- 確認：lmkit/ の差分は VERSION と README だけ。
+
+## 2026.11.29d の版
 - channel/sem/sem_post.py の入稿用CSVを広告エディタのヘルプ（CSV file columns・Prepare a CSV file）に合わせた。他のスクリプトとxlsxの中身は変えていない（引き継ぎ情報の「入稿用CSV」の説明だけ）。
   - 列名：Campaign type・Networks（Google Search）・Bid strategy type・Campaign status・Language・Location／Location ID・Campaign daily budget（予算があるときだけ）・Ad group・Ad group status・Keyword・Criterion type・Headline 1〜15・Description 1〜4・Path 1/2・Final URL・Link text・Description line 1/2・Callout text・Header・Snippet values・Business name。
   - 除外は Criterion type「Campaign negative phrase／exact」。共通の除外も全キャンペーンのキャンペーン除外として出す（共有リストの列はヘルプで確かめられないため）。

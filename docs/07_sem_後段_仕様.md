@@ -4,13 +4,13 @@
 - 対象は新規のアカウント（CV実績なし）。既存アカウントの改善（今の構成・検索語句・CV実績との差分）は別の仕様にする。
 
 ## 位置づけ
-- 前段＝プロセス5、後段＝プロセス6。後段は前段のxlsxだけを入力にする（他の工程のファイルは読まない）。
+- 工程名は施策名で呼ぶ：前段＝「検索広告・前段」、後段＝「検索広告・後段」（連番にしない。プロセス4までが共通、その先は施策ごと）。後段は前段のxlsxだけを入力にする（他の工程のファイルは読まない）。
 - 考え方は lm-search-campaign-planner（キャンペーン／広告グループ）と lm-group-appeal（グループ別の訴求）を使う。作り直さない。
 - 採否・マッチタイプ・除外・配分はスクリプトがルールで決める。Claudeが書くのは広告文とテストの仮説だけ（ad_text.tsv・test_text.tsv）。
 
 ## 入力
-- p5/sem/SEM前段_*.xlsx（広告グループ候補・KW割当・除外候補KW・事業者への入力依頼）
-- 設定 p5/sem/conf/：
+- ch/sem/SEM前段_*.xlsx（広告グループ候補・KW割当・除外候補KW・事業者への入力依頼）
+- 設定 ch/sem/conf/：
   - post_rules.tsv（後段のルール。雛形のまま使える）
   - business.tsv（前段と同じ。空でよい）
   - lp.tsv（LP記号→URL。例：L01 → 公式LPのURL）
@@ -93,9 +93,9 @@
 ## 07-11 テスト計画（慎重（テスト））
 - 1行＝1広告グループ。仮説（test_text.tsv）、見る指標（変化の型ごと：O2＝CTR・LPの読了・CVR、O1＝CTR）、期間（既定4週。最初の2週は学習期間として判断しない）、続ける条件・止める条件（目標CPAがない間は「仮」：CVRがキャンペーン平均の1/2未満で止める 等）。
 
-## 出力：p5/sem/SEM後段_<案件>_<YYYYMMDD>.xlsx
+## 出力：ch/sem/SEM後段_<案件>_<YYYYMMDD>.xlsx
 引き継ぎ情報／キャンペーン／広告グループ／キーワード（入稿用）／登録しない語／除外キーワード／広告文（RSA）／広告文の検査／予算・入札（仮）／テスト計画／事業者への入力依頼（前段から引き継ぎ）／定義／検査
-- 入稿用CSV（Google 広告エディタ）も p5/sem/upload/ に出す：1_campaigns・2_ad_groups・3_keywords・4_negatives・5_rsa・6_sitelinks・7_callouts・8_snippets・9_business_name（この順に取り込む）。
+- 入稿用CSV（Google 広告エディタ）も ch/sem/upload/ に出す：1_campaigns・2_ad_groups・3_keywords・4_negatives・5_rsa・6_sitelinks・7_callouts・8_snippets・9_business_name（この順に取り込む）。
   - 列名はヘルプ「CSV file columns」に合わせる。保存は Unicode（UTF-16・タブ区切り）。キャンペーンは一時停止。
   - 除外は「Campaign negative phrase／exact」。共通の除外も全キャンペーンのキャンペーン除外として出す（アカウントの除外リストは管理画面で作る）。
   - アセットは Campaign に <Account-level>。
@@ -107,8 +107,9 @@
 - negatives.tsv の案、ad_text.tsv（広告文）、test_text.tsv（仮説）。採否・マッチタイプ・除外・配分はスクリプトが決める。
 
 ## lm-cases での置き場所
-- 工程名：プロセス6（07 検索広告 後段）、p5/sem/（前段と同じフォルダ）。
-- 開始の一文：「【<案件フォルダ名>】プロセス6（検索広告・後段）を開始」
+- 工程名：検索広告・後段、ch/sem/（前段と同じフォルダ）。必須の入力：ch/sem/SEM前段_*.xlsx（なければ止めて前段を先に行う）。
+- 開始の一文：「【<案件フォルダ名>】検索広告・後段 を開始」
+- 旧名：プロセス6、p5/sem/（2026-11-29 より前の案件。フォルダは移さずそのまま使う）
 
 ## 作る順
 1. lmkit/channel/sem/sem_post.py（sheet＝記入用md／check＝広告文の検査／build）と conf_template（post_rules.tsv・negatives.tsv・lp.tsv・brands.tsv・ad_text.tsv・test_text.tsv）。済（2026.11.28e）
