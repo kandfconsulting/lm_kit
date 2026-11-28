@@ -12,7 +12,11 @@
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29b の版（正本）
+## 2026.11.29c の版（正本）
+- channel/sem/sem_post.py：negatives.tsv の範囲にキャンペーン名とその先頭（例：「一般」＝一般_比較検討・購入と一般_課題認知テストの両方）を書けるようにし、範囲の中でその語を含む登録KWを登録しない（negatives.tsv は登録KWより優先）。キャンペーン単位の除外は種類「案件の除外」。登録しない理由の文言を「除外語（negatives.tsv）を含む」に改めた。他のスクリプトは変えていない。
+- 確認：グラマラスパッツで、同じ設定なら前の版との差は「登録しない語」の理由の文言と「定義」の1行だけ。範囲「一般」の除外（ライザップ）で一般の7語、範囲「指名」の除外（ブラ）で指名の2語が登録されなくなることを確かめた。PYTHONHASHSEED を変えた2回の実行で全シートが一致。
+
+## 2026.11.29b の版
 - channel/sem/sem_post.py にアセットと総額表示の検査を足した。他のスクリプトは変えていない。
   - アセット：設定 asset_text.tsv（Claudeが書く：サイトリンク・コールアウト・構造化スニペット・ビジネス名・価格）を読み、本数・文字数・禁止語・他社名・税込・根拠・サイトリンクのURL（別のURL）・構造化スニペットのヘッダーを検査し、「アセット」「アセットの検査」シートと upload/assets.csv を出す。価格は3つ未満なら見送り。画像・ロゴは扱わない（事業者の元データ）。
   - 広告文に「価格の総額表示（税込）」の検査を足した（円の金額を書く文に「税込」がなければNG）。

@@ -84,7 +84,9 @@ GROW = T.set_index('広告グループ候補ID')
 KK = K[K['広告グループ候補ID'].isin(GID)].copy().sort_values(['広告グループ候補ID', '検索数', 'NO'], ascending=[True, False, True])
 KK['キャンペーン名'] = KK['広告グループ候補ID'].map(GROW['キャンペーン名'])
 KK['_n'] = KK['KW'].map(norm)
-ACC_NEG = [s(w) for w, sc in zip(NEG.get('除外語', []), NEG.get('範囲', [])) if s(sc) in ('', 'アカウント')] if len(NEG) else []
+# negatives.tsv の除外語は登録KWより優先する（範囲の中で、その語を含むKWは登録しない）。範囲：アカウント／キャンペーン名／その先頭（例：一般＝一般_〜の両方）
+in_scope = lambda sc, c: s(sc) in ('', 'アカウント') or c == s(sc) or c.startswith(s(sc) + '_')
+NEG_RULES = [(s(w), s(sc)) for w, sc in zip(NEG.get('除外語', []), NEG.get('範囲', []))] if len(NEG) else []
 BADCH = re.compile(r'[!@%^()={};~`<>?\\|,]')
 reg, skip = [], []
 seen = {}
@@ -97,7 +99,7 @@ for _, r in KK.iterrows():
     elif BADCH.search(str(r['KW'])): why = '使えない記号を含む'
     elif len(str(r['KW'])) > 80 or len(str(r['KW']).split()) > 10: why = '長すぎる（80文字・10語まで）'
     elif r['_n'] in seen: why = f"表記の重複（{seen[r['_n']]} と同じ語）"
-    elif any(norm(w) in r['_n'] for w in ACC_NEG): why = '共通の除外語を含む（' + '・'.join(w for w in ACC_NEG if norm(w) in r['_n']) + '）'
+    elif any(norm(w) in r['_n'] and in_scope(sc, c) for w, sc in NEG_RULES): why = '除外語（negatives.tsv）を含む（' + '・'.join(w for w, sc in NEG_RULES if norm(w) in r['_n'] and in_scope(sc, c)) + '）'
     if why:
         skip.append({'NO': r['NO'], 'KW': r['KW'], 'キャンペーン': c, '広告グループ候補ID': g, '検索数': int(r['検索数']), '登録しない理由': why}); continue
     seen[r['_n']] = r['KW']
@@ -177,7 +179,9 @@ for _, h in HOLD.iterrows():
         if r['検索数'] <= 0: continue
         for c in gen: addn(r['KW'], 'フレーズ一致', c, '保留中の除外', f"保留：{h['広告グループ候補ID']}（{h['採否の理由']}）。LP施策・回答のあとで外す")
 for _, r in NEG.iterrows():
-    addn(r['除外語'], r.get('マッチタイプ', 'フレーズ一致') or 'フレーズ一致', r.get('範囲', 'アカウント') or 'アカウント', '共通の除外', r.get('理由', ''))
+    sc = s(r.get('範囲', '')) or 'アカウント'
+    for c in (['アカウント'] if sc == 'アカウント' else [c for c in camps if in_scope(sc, c)]):
+        addn(r['除外語'], r.get('マッチタイプ', 'フレーズ一致') or 'フレーズ一致', c, '共通の除外' if c == 'アカウント' else '案件の除外', r.get('理由', ''))
 N = pd.DataFrame(NG, columns=['除外語', 'マッチタイプ', '範囲', '種類', '理由']).drop_duplicates(['除外語', 'マッチタイプ', '範囲'])
 # 除外語が登録KWを止めないか（日本語は語の区切りが分からないので、文字の並びで保守的に判定）
 def blocks(neg, mt, kw):
@@ -396,7 +400,7 @@ defs = pd.DataFrame([
     ('キャンペーン', '指名／競合／一般_比較検討・購入（前段の採用候補）／一般_課題認知テスト（前段の慎重）。分ける理由は予算・入札・指名の別だけ'),
     ('広告グループの状態', f'配信候補／方針待ち（競合名での出稿の方針が未回答）／見送り（検索数0・登録KWの検索数{GMIN}未満・方針で不可）'),
     ('マッチタイプ', f"指名＝完全一致＋フレーズ一致。競合・比較検討＝上位{TOPX}語は完全一致＋フレーズ一致、他はフレーズ一致。テスト＝フレーズ一致。部分一致は使わない（月{BROAD_CV}CVを超えた広告グループで試す）"),
-    ('登録しない語', f"検索数{MINV}未満・KWの採否が保留/除外・記号・長さ・表記の重複（空白と全角半角を除いて同じ語）・共通の除外語を含む語"),
+    ('登録しない語', f"検索数{MINV}未満・KWの採否が保留/除外・記号・長さ・表記の重複（空白と全角半角を除いて同じ語）・negatives.tsv の除外語を含む語（範囲の中で。negatives.tsv は登録KWより優先）"),
     ('除外KW', '前段の除外候補（完全一致）／交差除外（自社名・競合名、フレーズ一致）／保留中の除外（保留の候補の上位語、フレーズ一致。LP施策のあとで外す）／共通の除外（アカウント単位）。除外は表記ゆれに広がらないため、ブランド辞書の表記ゆれをすべて出す'),
     ('除外の調整', '除外語が登録KWを止めるとき、フレーズ一致→完全一致に変える。完全一致でも止めるときは除外しない（判定は文字の並びで保守的に行う）'),
     ('広告文の検査', f"本数（見出し{H_MIN}〜{H_MAX}・説明文{D_MIN}〜{D_MAX}）、文字数（半角換算。全角は2）、禁止語、他社名、同じ文の重複、代表KWを含む見出し、根拠（訴求の番号・LP:パーツ番号・定型）"),
