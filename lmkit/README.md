@@ -7,9 +7,15 @@
 - write_sheets.py（記入用シート：cep / persona / posts / brief）
 - common.py（基本DBを1回だけ読み、中間ファイルから読む）
 - product_db/（商品DB。版は product_db/VERSION）：pdf_text.py（PDFのテキストと画像ページ）／pdb_input.py（入力xlsxの作成・行の追加）／pdb_schema.py（入力テンプレート）／pdb.py（合わせて検査し商品DBを出す）。設定の雛形は product_db/conf_template
+- opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.28 の版（正本）
+## 2026.11.28b の版（正本）
+- opportunity/opp.py を足した（工程06 施策機会DB）。入力はペルソナCEP・共通ブリーフ・照合_訴求のxlsx。施策機会＝テーマ×変化の型（O1認知／O2理解・不安の解消／O3比較で選ばれる／O4購入の後押し／O5商品の改善）をルールで作り、KW・条件・訴求と多対多で紐づけ、施策適性（channel_rules.tsv）・需要性・自社適合性・06での順位を付ける。Claudeが書くのは opp_text.tsv（現在の状態・理想の状態・阻害要因の補足）だけ。
+- 確認：グラマラスパッツの照合（11テーマ・条件47）で施策機会34件、全条件がどれかの施策機会に入ること、2回の実行で全シートが一致すること、opp_text.tsv が空でも出力できることを確かめた。
+- 他は 2026.11.28 版と同じ（既存のスクリプトは変えていない）。
+
+## 2026.11.28 の版
 - kw_db/kwdb.py に命令 seeds を足した：他のシードの語をすべて含むシードを除き、intent_finderに渡すシードを st/intent_seeds.json（自社は volume_threshold=10、それ以外は case.tsv の「intent下限」、既定20。100語ずつ）と st/確認_シード.md に出す。レピールでは61語→37語。
 - kwdb.py collect：seeds.tsv の「必須KW」に印のある語は、収集で出なくても「シード（必須）」として語に足す（検索数が下限より少なくても残すため）。印がなければ前の版と同じ。
 - kwdb.py s3：確認_S3.md に「経路の起点の案」（定義C1〜C5：カテゴリ語を軸・同じ話題でまとめ、中心・悩み・手段・種類・成分・選び方の1位を先に取り、残りを検索数の順に「起点の数」まで。自社は検索数が最大の1語。競合は起点にしない）と警告を足し、st/起点案.tsv に書く。case.tsv の「商品語」「手段の語」「起点の数」「自社の起点」を読む。
