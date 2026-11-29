@@ -2,6 +2,8 @@
 # 使い方:
 #   python sem_pre.py sheet 施策機会DB.xlsx 基本DB.xlsx 照合_訴求.xlsx 設定フォルダ 出力.md     ← 記入用（group_text.tsv を書く前）
 #   python sem_pre.py build 施策機会DB.xlsx 基本DB.xlsx 照合_訴求.xlsx 設定フォルダ 出力.xlsx
+#   どちらも末尾に --strategy strategy_channel_*.tsv を付けると、戦略判断の割当（施策＝SEM の行）で採否と分け方を直す（2026.11.29j）。
+#   付けないときは06から作り、検査に警告を出す。
 # 設定フォルダ（雛形は conf_template）：sem_rules.tsv（採否のルール）／business.tsv（事業者の入力。空でよい）
 #   ／group_text.tsv（Claudeが書く：広告グループ候補の名前と補足だけ。採否・分類・優先度はスクリプトが決める）
 # 仕様：docs/07_sem_前段_仕様.md（07-1 対象の抽出／07-2 組み替え／07-3 充足判定／07-4 追加調査・確認／07-5 対応方針）
@@ -9,7 +11,10 @@ import sys, os, re, math, pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import gap
 
-mode = sys.argv[1]; OPP, KDB, USP, CONF, OUT = sys.argv[2:7]
+ARGV = sys.argv[1:]; STRAT = ''
+if '--strategy' in ARGV:
+    i = ARGV.index('--strategy'); STRAT = ARGV[i + 1]; ARGV = ARGV[:i] + ARGV[i + 2:]
+mode = ARGV[0]; OPP, KDB, USP, CONF, OUT = ARGV[1:6]
 s = lambda v: '' if pd.isna(v) else str(v).strip()
 sp = lambda v: [w for w in re.split('[／/]', s(v)) if w]
 
@@ -28,6 +33,10 @@ STRONG = sp(RU.get('表現の注意が強い語', '痩身／医療／妊娠'))
 HOLD_FIT = RU.get('保留の自社適合性', '未確定')
 SERP_N = int(RU.get('SERPを取る候補数', '10') or 10)
 KI_N = int(RU.get('keyword_infoの1回の語数', '500') or 500)
+ST_CH = RU.get('戦略判断の施策名', 'SEM')
+ST_KEEP = sp(RU.get('戦略で分けて残す役割', '主／補助'))
+ST_HOLD = sp(RU.get('戦略で保留にする遷移先', '新しい情報ページ／LPを使わない'))
+ST_NONE = RU.get('戦略の割当がない施策機会の採否', '慎重（テスト）')
 W = {k: float(v) for k, v in (x.split('=') for x in sp(RU.get('採否の重み', '採用候補=1／慎重（テスト）=0.3／保留=0／除外候補=0')))}
 BIZ = pd.read_csv(os.path.join(CONF, 'business.tsv'), sep='\t', dtype=str).fillna('') if os.path.exists(os.path.join(CONF, 'business.tsv')) else pd.DataFrame(columns=['項目', '値', '単位', '説明'])
 gp = os.path.join(CONF, 'group_text.tsv')
@@ -51,6 +60,16 @@ for c in ['検索数（直近3ヶ月平均）', 'CPC（USD）']:
 DB = DB.set_index('NO')
 O['型'] = O['変化の型'].str[:2]
 OD = O.set_index('施策機会ID')
+
+# ---------- 戦略判断の割当（任意） ----------
+SR = {}   # 施策機会ID → {役割, 遷移先, 戦略番号, 言い方}
+if STRAT:
+    SC = pd.read_csv(STRAT, sep='\t', dtype=str).fillna('')
+    SC = SC[SC['施策'] == ST_CH]
+    for oid, g in SC.groupby('施策機会ID', sort=False):
+        SR[oid] = {k: '／'.join(dict.fromkeys(x for x in g[c] if x)) for k, c in
+                   (('役割', '役割'), ('遷移先', '遷移先'), ('戦略番号', '戦略番号'), ('言い方', '言い方'))}
+def st_keep(oid): return oid in SR and any(r in SR[oid]['役割'] for r in ST_KEEP)
 
 # ---------- 07-1 対象の抽出 ----------
 T = O[O['初期適性_SEM'].isin(TGT_FIT)].copy()
@@ -133,7 +152,10 @@ vol = A.groupby('候補キー')['検索数'].sum()
 def theme_of(oid): return oid.split('-')[0] if oid else ''
 for i, r in A.iterrows():
     if vol[r['候補キー']] >= SMALL: continue
-    if r['キャンペーン'] == '一般':
+    if r['キャンペーン'] == '一般' and STRAT and st_keep(r['施策機会ID']):
+        A.at[i, '候補キー'] = f"{r['施策機会ID']}-ETC"   # 戦略の主・補助は他の型と混ぜない
+        A.at[i, '割当の理由'] += '／小さい候補をまとめた（戦略の' + SR[r['施策機会ID']]['役割'] + 'のため施策機会ごと）'
+    elif r['キャンペーン'] == '一般':
         th = theme_of(r['施策機会ID'])
         cv = any(j in r['ジャーニー'] for j in CV_J)
         A.at[i, '候補キー'] = f"{th}-ETC-CV" if cv else f"{th}-ETC"
@@ -183,7 +205,17 @@ def judge_kw(r):
 def intent_fit(r):
     cv = any(j in r['ジャーニー'] for j in ADOPT_J); d = r['KWの関連性'] in ADOPT_REL or r['キャンペーン'] != '一般'
     return '高' if cv and d else '中' if (cv or d) else '低'
-A[['採否', '採否の理由']] = A.apply(lambda r: pd.Series(judge_kw(r)), axis=1)
+def judge_st(r):
+    a, why = judge_kw(r)
+    if not STRAT or r['キャンペーン'] != '一般' or a in ('保留', '除外候補'): return a, why
+    oid = r['施策機会ID']
+    if oid not in SR:
+        return (ST_NONE, f"戦略判断で検索広告の割当なし（{a}から下げた）") if RANK0[a] < RANK0[ST_NONE] else (a, why)
+    dest = SR[oid]['遷移先']
+    if any(d in dest for d in ST_HOLD): return '保留', f"戦略判断：遷移先が{dest}（LP施策の待ち）"
+    return a, why
+RANK0 = {'採用候補': 0, '慎重（テスト）': 1, '保留': 2, '除外候補': 3}
+A[['採否', '採否の理由']] = A.apply(lambda r: pd.Series(judge_st(r)), axis=1)
 A['購入意図との適合'] = A.apply(intent_fit, axis=1)
 A['テーマID'] = A['施策機会ID'].map(theme_of)
 A['CPCあり'] = A['CPC（USD）'].notna()
@@ -228,6 +260,10 @@ for gid, g in A.groupby('広告グループ候補ID'):
               '使うLP': '／'.join(lps), 'LP対応': '／'.join(lpc), '表現の注意': '\n'.join(c for c in caution if c),
               '消費者側の阻害要因': '\n'.join(dict.fromkeys(s(OD.at[x, '消費者側の阻害要因']) for x in oids)) if oids else '',
               '確度': '／'.join(dict.fromkeys(s(OD.at[x, '確度']) for x in oids)) if oids else '観測（指名・競合の検索数）'})
+    if STRAT:
+        G[-1]['戦略番号'] = '／'.join(dict.fromkeys(SR[x]['戦略番号'] for x in oids if x in SR))
+        G[-1]['戦略の役割'] = '／'.join(f"{x}：{SR[x]['役割']}" for x in oids if x in SR) or ('—（指名・競合）' if camp != '一般' else '割当なし')
+        G[-1]['言い方（戦略）'] = '\n'.join(dict.fromkeys(SR[x]['言い方'] for x in oids if x in SR and SR[x]['言い方']))
 G = pd.DataFrame(G)
 # 実行の優先度（仮）
 def prio(r):
@@ -331,6 +367,11 @@ allkw = set(A['NO']) | set(EX['NO']); tgt_all = set(cand_nos)
 chk.append(('対象KWの行き先', f"対象 {len(tgt_all)}／割当 {len(A)}・除外だけ {len(set(EX['NO']) - set(A['NO']))}", 'OK' if allkw == tgt_all else 'NG'))
 nm = (G['名前'] == '').sum(); chk.append(('group_text.tsv の名前', f"未記入 {nm}", 'OK' if nm == 0 else '要記入'))
 extra = sorted(set(GT.index) - set(G['広告グループ候補ID'])); chk.append(('group_text.tsv の余分なID', '／'.join(extra) or 'なし', 'OK' if not extra else '要確認'))
+if STRAT:
+    nt = sorted(x for x in SR if x not in TID)
+    chk.append(('戦略判断の割当', f"{os.path.basename(STRAT)}（{ST_CH} の施策機会 {len(SR)}）" + (f"／SEMの対象外：{'／'.join(nt)}" if nt else ''), 'OK' if not nt else '注意'))
+else:
+    chk.append(('戦略判断の割当', 'なし（06から作った。--strategy で strategy_channel_*.tsv を渡す）', '注意'))
 chk.append(('採否の内訳（候補）', '・'.join(f"{k} {v}" for k, v in G['採否'].value_counts().reindex(list(RANK)).dropna().astype(int).items()), '注意'))
 chk.append(('採否の内訳（KWの検索数）', '・'.join(f"{k} {int(v):,}" for k, v in A.groupby('採否')['検索数'].sum().reindex(list(RANK)).dropna().items()), '注意'))
 chk.append(('事業者への入力依頼', f"{len(REQ)} 件（前段はここで区切ってよい）", '注意' if len(REQ) else 'OK'))
@@ -340,6 +381,7 @@ hand = pd.DataFrame([('ファイルの種類', '工程07 検索広告（SEM）�
     ('元のファイル', ' ／ '.join(os.path.basename(p) for p in (OPP, KDB, USP))),
     ('照合キー', '広告グループ候補ID（一般＝施策機会ID-GID、まとめ＝テーマID-ETC／ETC-CV、指名＝N-ブランド、競合＝K-ブランド）。KWは基本DBのNO、施策機会は06の施策機会ID'),
     ('件数', f"広告グループ候補 {len(G)}（指名 {(G.キャンペーン=='指名（自社）').sum()}・競合 {(G.キャンペーン=='競合').sum()}・一般 {(G.キャンペーン=='一般').sum()}）・割当KW {len(A)}・除外候補KW {len(EX)}（{EX['NO'].nunique()}語）・入力依頼 {len(REQ)}"),
+    ('戦略判断', (f"{os.path.basename(STRAT)} の {ST_CH} の行で直した（主・補助は他の型と混ぜない／遷移先が{'・'.join(ST_HOLD)}は保留／割当なしは{ST_NONE}まで）") if STRAT else 'なし（06から作った）'),
     ('状態', '案（ルールで生成。名前と補足だけ Claude が記入。優先度は' + ('仮：目標CPAの入力なし' if CPA is None else '目標CPAあり') + '）'),
     ('後段で読むシート', '広告グループ候補（採否が採用候補・慎重（テスト））→ KW割当。保留は LP施策・事業者の回答を待って前段を作り直す')], columns=['項目', '内容'])
 defs = pd.DataFrame([
@@ -352,6 +394,7 @@ defs = pd.DataFrame([
     ('使うLP', '施策機会に紐づく訴求があればその使うLP（L01を含めばL01）、なければ条件のLP対応（今のLPで受けられる・一部・訴求を足せば→L01、ページが要るだけ→新しいLP、条件なし→今のLPで受ける前提）'),
     ('購入意図との適合', f"高＝関連性 {'・'.join(ADOPT_REL)}（または指名・競合）かつジャーニーが {'・'.join(ADOPT_J)}／中＝どちらか一方／低＝どちらもない"),
     ('採否（KWごと）', f"上から順に当てはめる：指名・競合→採用候補／O5→除外候補／遷移先が新しいLP→保留／表現の注意に「{'・'.join(STRONG)}」→保留／自社適合性が「{HOLD_FIT}」→保留／関連性 直接×比較検討・購入×今のLP→採用候補／{'・'.join(CARE_T)}→慎重（テスト）／それ以外→慎重（テスト）"),
+    ('戦略判断（--strategy）', f"strategy_channel の施策＝{ST_CH} の行を読む。役割が{'・'.join(ST_KEEP)}の施策機会は小さくても他の型と混ぜず「施策機会ID-ETC」にまとめる。一般のKWは、遷移先が{'・'.join(ST_HOLD)}なら保留、割当のない施策機会は採用候補を{ST_NONE}に下げる（保留・除外はそのまま）。指名・競合は変えない"),
     ('採否（候補）', 'KWの採否のうち検索数が最も多いもの。内訳は「採否の内訳（検索数）」'),
     ('除外候補KW', '適合性が低い紐づけ（競合手段の理解など）と⑤ 対象外。消さずに残す。「他の候補への割当：あり」の語は別の施策機会で候補に入っている'),
     ('実行の優先度', '施策対象規模×CPC×採否の重み（' + '／'.join(f"{k}={v:g}" for k, v in W.items()) + '）の順位。目標CPAの入力がない間は「仮」。CPCがない候補はキャンペーンの平均CPCで代替'),
