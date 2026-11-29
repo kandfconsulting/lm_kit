@@ -14,7 +14,11 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29m の版（正本）
+## 2026.11.29n の版（正本）
+- スキル本文を段ごとに分けた docs を足した：usp_match/docs/（lm-usp-match）、common_brief/docs/（lm-common-brief）、business_db/docs/（lm-business-db。フォルダは docs だけ）、channel/sem/docs/（lm-sem-planner）。スキル本文は手順と止める所だけにし、段に入るときにその段のファイルだけを読む。スクリプトは変えていない（usp_match/VERSION・product_db/VERSION もそのまま）。
+- 確認：lmkit/ の差分は 4つの docs/・VERSION・README だけ。docs は 2026.11.28〜29k 版のスキル本文の該当行をそのまま移したもの（元の本文の各行が docs か新しい本文にあることを機械的に確かめた）。
+
+## 2026.11.29m の版
 - persona_cep/docs/ を足した（lm-persona-cep の本文を段ごとに分けたもの：P1-P3.md・P4-P6.md・P7.md・P7_AIO.md・P7_知恵袋.md・P8-P10.md・点検.md・限界.md）。外部データ（P7）の手順は、足すと選んだときだけ読む。スクリプトは変えていない。
 - 確認：lmkit/ の差分は persona_cep/docs/・VERSION・README だけ。docs は 2026.11.28 版スキル本文の該当行をそのまま移したもの。
 
