@@ -14,7 +14,11 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29l の版（正本）
+## 2026.11.29m の版（正本）
+- persona_cep/docs/ を足した（lm-persona-cep の本文を段ごとに分けたもの：P1-P3.md・P4-P6.md・P7.md・P7_AIO.md・P7_知恵袋.md・P8-P10.md・点検.md・限界.md）。外部データ（P7）の手順は、足すと選んだときだけ読む。スクリプトは変えていない。
+- 確認：lmkit/ の差分は persona_cep/docs/・VERSION・README だけ。docs は 2026.11.28 版スキル本文の該当行をそのまま移したもの。
+
+## 2026.11.29l の版
 - kw_db/docs/ を足した（lm-search-kw-database の本文を段ごとに分けたもの：S1.md・S2.md・S3.md・S4-S6.md・設定.md・出力.md・理由.md）。スキル本文は手順と止める所だけにし、段に入るときにその段のファイルだけを読む。スクリプトは変えていない。
 - 確認：lmkit/ の差分は kw_db/docs/・VERSION・README だけ。docs は 2026.11.28 版スキル本文の該当行をそのまま移したもの（理由の3段落を 理由.md に分けた）。
 
