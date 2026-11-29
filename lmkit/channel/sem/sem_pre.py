@@ -37,6 +37,7 @@ ST_CH = RU.get('戦略判断の施策名', 'SEM')
 ST_KEEP = sp(RU.get('戦略で分けて残す役割', '主／補助'))
 ST_HOLD = sp(RU.get('戦略で保留にする遷移先', '新しい情報ページ／LPを使わない'))
 ST_NONE = RU.get('戦略の割当がない施策機会の採否', '慎重（テスト）')
+ST_FREE = sp(RU.get('戦略の主で外す保留', '表現の注意'))
 W = {k: float(v) for k, v in (x.split('=') for x in sp(RU.get('採否の重み', '採用候補=1／慎重（テスト）=0.3／保留=0／除外候補=0')))}
 BIZ = pd.read_csv(os.path.join(CONF, 'business.tsv'), sep='\t', dtype=str).fillna('') if os.path.exists(os.path.join(CONF, 'business.tsv')) else pd.DataFrame(columns=['項目', '値', '単位', '説明'])
 gp = os.path.join(CONF, 'group_text.tsv')
@@ -186,14 +187,14 @@ LP = {oid: opp_lp(oid) for oid in TID}
 def strong(txt): return [w for w in STRONG if w in txt]
 
 # ---------- 07-5 対応方針（KWごと） ----------
-def judge_kw(r):
+def judge_kw(r, skip_strong=False):
     if r['キャンペーン'] == '指名（自社）': return '採用候補', '指名（自社）'
     if r['キャンペーン'] == '競合': return '採用候補', '競合（表現の注意：他社名の使用）'
     o = OD.loc[r['施策機会ID']]
     if o['型'] == 'O5': return '除外候補', '商品課題（O5）'
     lp = LP[r['施策機会ID']][0]
     if lp in ('新しいLP', '—'): return '保留', '遷移先が新しいLP（LP施策の待ち）' if lp == '新しいLP' else '遷移先LPなし'
-    st = strong(s(o['表現の注意']))
+    st = [] if skip_strong else strong(s(o['表現の注意']))
     if st: return '保留', '表現の注意が強い（' + '・'.join(st) + '）'
     if s(o['自社適合性']).startswith(HOLD_FIT): return '保留', '自社が不明の条件がある'
     if r['KWの関連性'] in ADOPT_REL and any(j in r['ジャーニー'] for j in ADOPT_J): return '採用候補', 'KWの関連性が直接×比較検討・購入×今のLP'
@@ -207,8 +208,13 @@ def intent_fit(r):
     return '高' if cv and d else '中' if (cv or d) else '低'
 def judge_st(r):
     a, why = judge_kw(r)
-    if not STRAT or r['キャンペーン'] != '一般' or a in ('保留', '除外候補'): return a, why
+    if not STRAT or r['キャンペーン'] != '一般' or a == '除外候補': return a, why
     oid = r['施策機会ID']
+    if a == '保留' and '表現の注意' in ST_FREE and why.startswith('表現の注意が強い') and st_keep(oid):
+        a2, why2 = judge_kw(r, skip_strong=True)   # 戦略の主・補助は表現の注意で止めず、後段の広告文の検査で管理する
+        if a2 != '保留': return a2, why2 + f"（戦略の{SR[oid]['役割']}のため表現の注意（{why[9:-1]}）では保留にしない。後段の広告文で管理）"
+        return a2, why2
+    if a in ('保留', '除外候補'): return a, why
     if oid not in SR:
         return (ST_NONE, f"戦略判断で検索広告の割当なし（{a}から下げた）") if RANK0[a] < RANK0[ST_NONE] else (a, why)
     dest = SR[oid]['遷移先']
@@ -394,7 +400,7 @@ defs = pd.DataFrame([
     ('使うLP', '施策機会に紐づく訴求があればその使うLP（L01を含めばL01）、なければ条件のLP対応（今のLPで受けられる・一部・訴求を足せば→L01、ページが要るだけ→新しいLP、条件なし→今のLPで受ける前提）'),
     ('購入意図との適合', f"高＝関連性 {'・'.join(ADOPT_REL)}（または指名・競合）かつジャーニーが {'・'.join(ADOPT_J)}／中＝どちらか一方／低＝どちらもない"),
     ('採否（KWごと）', f"上から順に当てはめる：指名・競合→採用候補／O5→除外候補／遷移先が新しいLP→保留／表現の注意に「{'・'.join(STRONG)}」→保留／自社適合性が「{HOLD_FIT}」→保留／関連性 直接×比較検討・購入×今のLP→採用候補／{'・'.join(CARE_T)}→慎重（テスト）／それ以外→慎重（テスト）"),
-    ('戦略判断（--strategy）', f"strategy_channel の施策＝{ST_CH} の行を読む。役割が{'・'.join(ST_KEEP)}の施策機会は小さくても他の型と混ぜず「施策機会ID-ETC」にまとめる。一般のKWは、遷移先が{'・'.join(ST_HOLD)}なら保留、割当のない施策機会は採用候補を{ST_NONE}に下げる（保留・除外はそのまま）。指名・競合は変えない"),
+    ('戦略判断（--strategy）', f"strategy_channel の施策＝{ST_CH} の行を読む。役割が{'・'.join(ST_KEEP)}の施策機会は小さくても他の型と混ぜず「施策機会ID-ETC」にまとめる。一般のKWは、遷移先が{'・'.join(ST_HOLD)}なら保留、割当のない施策機会は採用候補を{ST_NONE}に下げる（保留・除外はそのまま）。主・補助の施策機会は「' + '・'.join(ST_FREE) + '」による保留をかけない（後段の広告文で管理）。指名・競合は変えない"),
     ('採否（候補）', 'KWの採否のうち検索数が最も多いもの。内訳は「採否の内訳（検索数）」'),
     ('除外候補KW', '適合性が低い紐づけ（競合手段の理解など）と⑤ 対象外。消さずに残す。「他の候補への割当：あり」の語は別の施策機会で候補に入っている'),
     ('実行の優先度', '施策対象規模×CPC×採否の重み（' + '／'.join(f"{k}={v:g}" for k, v in W.items()) + '）の順位。目標CPAの入力がない間は「仮」。CPCがない候補はキャンペーンの平均CPCで代替'),
