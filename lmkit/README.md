@@ -14,7 +14,11 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29k の版（正本）
+## 2026.11.29l の版（正本）
+- kw_db/docs/ を足した（lm-search-kw-database の本文を段ごとに分けたもの：S1.md・S2.md・S3.md・S4-S6.md・設定.md・出力.md・理由.md）。スキル本文は手順と止める所だけにし、段に入るときにその段のファイルだけを読む。スクリプトは変えていない。
+- 確認：lmkit/ の差分は kw_db/docs/・VERSION・README だけ。docs は 2026.11.28 版スキル本文の該当行をそのまま移したもの（理由の3段落を 理由.md に分けた）。
+
+## 2026.11.29k の版
 - 検索広告・前段（channel/sem/sem_pre.py）の保留の規則を直した。他のスクリプトは変えていない。
   - --strategy のとき、戦略の役割が主・補助の施策機会は「表現の注意が強い語」による保留をかけず、ほかの規則で採否を決める（表現は後段の広告文の検査で管理する）。採否の理由に外したことを書く。自社が不明の条件・遷移先による保留は今までどおり。
   - sem_rules.tsv に「戦略の主で外す保留」（既定：表現の注意。空にすると外さない）を足した。docs/07_sem_前段_仕様.md の 07-6 を直した。
