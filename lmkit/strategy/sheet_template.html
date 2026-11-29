@@ -341,7 +341,7 @@ function asg(){
   const body = A.map(a => `<tr><td data-l="戦略">戦略${a.no}</td><td data-l="施策機会">${esc(a.opp)}<div class="small">${esc((D.themes.find(t => t.id===a.theme)||{}).name)}</div></td><td data-l="変化の型">${esc(a.type)}</td><td data-l="月間検索数">${fmt(a.size)}</td>${CH.map(([k,l]) => `<td data-l="${l}">${lab(a.ch[k]||'－')}</td>`).join('')}<td data-l="遷移先">${esc(a.dest)}</td><td data-l="入れた理由" class="small">${esc(a.why)}${a.say ? `<div>言い方：${esc(a.say)}</div>` : ''}${(a.adds||[]).map(x => `<span class="tag">追加 ${esc(x)}</span>`).join('')}</td></tr>`).join('');
   document.getElementById('asg').innerHTML = head + '<tbody>' + body + '</tbody>';
   const N = [];
-  (D.say||[]).forEach(w => N.push(`<b>言い方（戦略${esc(w.no)}${w.weapon ? '・' + esc(w.weapon) : ''}）</b>　${esc(w.text)}<span class="tag">追加 ${esc(w.add_id)}</span>`));
+  (D.say||[]).forEach(w => N.push(`<b>言い方（戦略${esc(w.no)}${w.weapon ? '・' + esc(w.weapon) : ''}${(w.targets||[]).length ? '・' + (w.targets||[]).map(esc).join('・') : ''}）</b>　${esc(w.text)}<span class="tag">追加 ${esc(w.add_id)}</span>`));
   (D.notes||[]).forEach(x => N.push(x));
   if (!(D.assign||[]).length) N.push('<b>割当なし</b>　まだ strategy_channel_*.tsv を作っていません。区分と束ね方を決めたら assign.py で作ります。');
   if ((D.assign||[]).length !== A.length) N.push('<b>試している内容</b>　区分・束ね方を変えたため、割当は決めた内容のうち今も重点の行だけを出しています。割当の作り直しは assign.py で行います。');

@@ -37,12 +37,13 @@ def today():
 
 
 def new_name(folder, stem, ext, date=None):
-    """<stem>_YYYYMMDD.<ext> が既にあれば b, c … を付ける。既存のファイルは上書きしない。"""
+    """<stem>_YYYYMMDD.<ext> が既にあれば、いちばん後ろの次の b, c … を付ける。既存のファイルは上書きしない。"""
     date = date or today()
-    for suf in [""] + [chr(c) for c in range(ord("b"), ord("z") + 1)]:
-        p = f"{folder}/{stem}_{date}{suf}.{ext}"
-        if not os.path.exists(p):
-            return p
+    sufs = [""] + [chr(c) for c in range(ord("b"), ord("z") + 1)]
+    used = [i for i, suf in enumerate(sufs) if os.path.exists(f"{folder}/{stem}_{date}{suf}.{ext}")]
+    i = (max(used) + 1) if used else 0  # 空き番は埋めない（最新が名前の並びで一番後ろになるように）
+    if i < len(sufs):
+        return f"{folder}/{stem}_{date}{sufs[i]}.{ext}"
     raise SystemExit(f"{stem}_{date} の名前が尽きた")
 
 

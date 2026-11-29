@@ -5,7 +5,8 @@
 - 「O3の持ち方」が 各戦略に持たせる なら O3 は下限未満でも入れる。「O5の扱い」が 割当に入れない なら O5 は除く。
 - 施策ごとの役割は工程06の初期適性から：◎＝主、○＝補助、△＝候補（07で読む）、－は行を作らない。
 - 遷移先：O2でLPの適性が「新しいページ」なら 新しい情報ページ、LPの適性が－ならLPを使わない、それ以外は 今のLP。
-- 言い方：add/wording の行（戦略番号が同じで、対象のテーマか、武器の列があればその武器を持つテーマ）を「言い方」に入れる。
+- 言い方：add/wording の行（戦略番号が同じで、対象のテーマか施策機会、武器の列があればその武器を持つテーマ）を「言い方」に入れる。
+  対象に施策機会IDだけを書いた行は、その施策機会の行にだけ入る。
 - 追加：その行に効いた add_id（ルールの上書き・言い方・対象の印）を「追加」に入れる。"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,7 +46,7 @@ def plan(D):
                 dest = ("新しい情報ページ" if (o["type"] == "O2" and "新しいページ" in lp)
                         else "LPを使わない（記事・AI回答・SNSで知らせる）" if lp.startswith("－") else "今のLP")
                 say = [w for w in D["say"] if w["no"] == s["no"] and
-                       (tid in w["targets"] or (w["weapon"] and any(x["w"] == w["weapon"] for x in t["weapons"])))]
+                       (tid in w["targets"] or o["id"] in w["targets"] or (w["weapon"] and any(x["w"] == w["weapon"] for x in t["weapons"])))]
                 A.append(dict(no=s["no"], name=s["name"], order=s["order"], theme=tid, tname=t["name"], opp=o["id"],
                               type=o["type"], size=o["size"], dest=dest, why=why, fit=o["fit"],
                               say="／".join(w["text"] for w in say),

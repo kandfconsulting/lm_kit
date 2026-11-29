@@ -14,7 +14,13 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29h の版（正本）
+## 2026.11.29i の版（正本）
+- 戦略判断の2点を直した。他のスクリプトは変えていない。
+  - assign.py：add/wording の対象に施策機会IDを書けるようにした（その施策機会の行にだけ言い方が入る。例：同じテーマのO4だけ言い方を変える）。sheet_template.html の言い方の一覧に対象を出す。docs/戦略判断_仕様.md も直した。
+  - layers.py の new_name：同じ日付で空き番があっても埋めず、いちばん後ろの次の記号を付ける（以前は c が空いていれば e より前の c を作り、名前の並びで最新にならなかった）。
+- 確認（グラマラスパッツ）：追加データを変えずに動かすと、strategy_channel は 2026.11.29h の出力・既存の 20261129b と一致し、判断シートの差は言い方の一覧の表示だけ。対象を施策機会IDにした wording を足すと、変わるのはその施策機会の行（S01-O4 の3行）だけ。シートのスクリプトは node --check で構文エラーなし。
+
+## 2026.11.29h の版
 - 戦略判断をkitに入れた（案件の strategy/conf/ の試作 extract.py・assign.py・decide_template.html を置き換え）。他のスクリプトは変えていない。
   - extract.py：①から②（strategy/base/page_data_*.json）。判断は入れない。照合の表の位置は見出し行で探す（固定の行数をやめた）。
   - overlay.py：②に③（add）と案件の設定（strategy/conf/page_text・theme_text・weapons）と④（strategies_*.tsv）を重ねる。ルールは rules.tsv を add/rule で上書き。武器から商品課題の条件を外す。price の追加で価格の確認待ちを外す。
