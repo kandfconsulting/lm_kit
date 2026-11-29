@@ -11,9 +11,17 @@
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
+- strategy/add.py（戦略判断：追加データ）：check／merge。雛形は strategy/conf_template/add。仕様は docs/戦略判断_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29f の版（正本）
+## 2026.11.29g の版（正本）
+- 戦略判断の部品 strategy/add.py を足した（追加データの検査とまとめ）。仕様は docs/戦略判断_仕様.md（データの層①基礎〜④判断、追加データの置き方・読み方、07への2つの届き方）。他のスクリプトは変えていない。
+  - check：台帳 strategy/add/types.tsv と <種類>_YYYYMMDD.tsv を読み、ファイル名・列・状態・効く先・対象のIDを検査する。
+  - merge：add_id ごとに最新の行を使い、取消を外して1本のJSONにする。--channel で「使う施策」にその施策がある種類だけを出す。
+  - 雛形：strategy/conf_template/add/（types.tsv と架空の記入例。取消の例を含む）。
+- 確認：架空の案件で、名前の違うファイル・列の欠けたファイルを警告で外し、OF02 の取消が効き、--channel SEM で sns が出ないこと。実案件の抜き出しと照らし、①にないIDの行を外すこと。
+
+## 2026.11.29f の版
 - channel/sem/explain.py を足した（検索広告の説明資料の前処理）。他のスクリプトは変えていない。
   - 読む：p1 基本DB・p2 ペルソナCEP・p3 照合_訴求・p4 施策機会DB・SEM前段・SEM後段（それぞれ日付が最も新しいもの）。
   - 出す：説明サマリー.md（前提・消費者・事業者・施策機会・戦略・戦術・具体・未確定とテスト・図の一覧）、図5枚（流れと件数／テーマ×変化の型の採否／キャンペーンと広告グループ／予算の比率／保留の量と理由）、図データ.json。
