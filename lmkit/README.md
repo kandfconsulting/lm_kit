@@ -11,10 +11,19 @@
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
-- strategy/add.py（戦略判断：追加データ）：check／merge。雛形は strategy/conf_template/add。仕様は docs/戦略判断_仕様.md
+- strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.29g の版（正本）
+## 2026.11.29h の版（正本）
+- 戦略判断をkitに入れた（案件の strategy/conf/ の試作 extract.py・assign.py・decide_template.html を置き換え）。他のスクリプトは変えていない。
+  - extract.py：①から②（strategy/base/page_data_*.json）。判断は入れない。照合の表の位置は見出し行で探す（固定の行数をやめた）。
+  - overlay.py：②に③（add）と案件の設定（strategy/conf/page_text・theme_text・weapons）と④（strategies_*.tsv）を重ねる。ルールは rules.tsv を add/rule で上書き。武器から商品課題の条件を外す。price の追加で価格の確認待ちを外す。
+  - assign.py：strategy_channel_*.tsv。列「hPaの言い方」を「言い方」（add/wording から）にし、「追加」（効いた add_id）を足した。O3の持ち方・O5の扱い・下限はルールから。
+  - sheet.py＋sheet_template.html：案件の文言・武器の一覧・下限・localStorage の名前をデータから読む。追加データの一覧と警告、decisions.md のログを足した。割当の気づき（O3・O4の受け皿、小さいO3）は割当から自動で書く。
+  - 出力は日付つきの新しいファイルで、既存は上書きしない（LMKIT_DATE で日付を指定できる）。
+- 確認（グラマラスパッツ）：②＋重ねた結果のテーマの全項目が試作の page_data.json と一致（補足は theme_text.tsv に移した）。strategy_channel は55行で、列名の変更と「追加」の列のほかは strategy_channel_20261129.tsv と一致。RU01 を外すと O3 の小さい3件が外れて40行、price の行を足すと S01 の価格の確認待ちが外れること、④がないとき仮の戦略と警告が出ることを確かめた。シートを Chrome で開き、スクリプトのエラーがなく、幅390pxで横にはみ出さないことを確かめた。PYTHONHASHSEED を変えた2回の実行で②・割当・シートが一致。
+
+## 2026.11.29g の版
 - 戦略判断の部品 strategy/add.py を足した（追加データの検査とまとめ）。仕様は docs/戦略判断_仕様.md（データの層①基礎〜④判断、追加データの置き方・読み方、07への2つの届き方）。他のスクリプトは変えていない。
   - check：台帳 strategy/add/types.tsv と <種類>_YYYYMMDD.tsv を読み、ファイル名・列・状態・効く先・対象のIDを検査する。
   - merge：add_id ごとに最新の行を使い、取消を外して1本のJSONにする。--channel で「使う施策」にその施策がある種類だけを出す。

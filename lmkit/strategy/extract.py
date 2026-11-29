@@ -1,0 +1,104 @@
+"""戦略判断 ②抜き出し：p2・p3・p4 の出力（①）から、判断に使う事実だけを1本のJSONにする。
+仕分け（区分）・武器・表現の注意の強さなどの判断は入れない（overlay.py が③の追加と重ねて出す）。
+使い方: python3 -I extract.py <案件フォルダ>   → <案件>/strategy/base/page_data_YYYYMMDD.json
+手で直さない。①が変わったら作り直す。"""
+import sys, os, json
+import pandas as pd
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from layers import latest, new_name, CH
+
+COND_COLS = ["テーマID", "テーマ名", "条件ID", "条件", "種類", "自社", "比較の区分", "LP対応", "分類", "差別化の余地"]
+
+
+def nz(v):
+    return None if pd.isna(v) else v
+
+
+def read_cond(f3):
+    """照合の「基本フローの分類」：上の表（テーマごとの件数）と、下の表（条件ごと）。空行で分かれる。"""
+    raw = pd.read_excel(f3, "基本フローの分類", header=None)
+    heads = [i for i, r in raw.iterrows() if str(r[0]) == "テーマID"]
+    if len(heads) < 2:
+        raise SystemExit("照合の「基本フローの分類」に表が2つない")
+    top = pd.read_excel(f3, "基本フローの分類", header=heads[0], nrows=heads[1] - heads[0] - 1).dropna(subset=["テーマID"])
+    top = top[top["テーマID"].astype(str).str.match(r"^[A-Z]\d+$")]
+    cond = pd.read_excel(f3, "基本フローの分類", header=heads[1]).dropna(subset=["条件ID"])
+    cond.columns = COND_COLS[:len(cond.columns)]
+    return top, cond
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__); sys.exit(1)
+    case = sys.argv[1].rstrip("/")
+    f2, f3, f4 = latest(case, "p2/ペルソナCEP_*.xlsx"), latest(case, "p3/照合_訴求_*.xlsx"), latest(case, "p4/施策機会DB_*.xlsx")
+    miss = [n for n, f in (("p2 ペルソナCEP", f2), ("p3 照合_訴求", f3), ("p4 施策機会DB", f4)) if not f]
+    if miss:
+        raise SystemExit("必須の入力がない：" + "・".join(miss))
+    opp = pd.read_excel(f4, "施策機会一覧")
+    unk = pd.read_excel(f4, "未対応ニーズ")
+    grow = pd.read_excel(f2, "CEPの伸び")
+    idx = pd.read_excel(f2, "CEPの伸び_グラフ")
+    reach = pd.read_excel(f2, "CEPの到達率")
+    pers = pd.read_excel(f2, "ペルソナ一覧")
+    top, cond = read_cond(f3)
+    tl = pd.read_excel(f3, "テーマ一覧")
+
+    size = {}
+    for _, r in opp.iterrows():
+        size[r["テーマID"]] = int(r["テーマ規模"])
+    for _, r in unk.iterrows():
+        size.setdefault(r["テーマID"], int(r["規模"]))
+    g = {r["ID"]: r for _, r in grow.iterrows()}
+    rc = {r["ID"]: r for _, r in reach.iterrows()}
+    cnt = {r["テーマID"]: r for _, r in top.iterrows()}
+
+    themes = []
+    for t in sorted(size, key=lambda t: (-size[t], t)):
+        gr = g.get(t)
+        row = dict(id=t, name=nz(gr["名前"]) if gr is not None else None, size=size[t],
+                   judge=nz(gr["判定"]) if gr is not None else None,
+                   cagr=round(float(gr["年平均成長率（3年）"]), 3) if gr is not None else 0.0,
+                   matched=t in cnt)
+        if t in cnt:
+            c = cnt[t]
+            row["counts"] = {k: int(c[k]) for k in ["守る", "すぐ打てる", "商品課題", "要確認", "差別化の余地"] if k in c}
+        else:
+            row["counts"] = None
+        k = cond[cond["テーマID"] == t]
+        row["conditions"] = [dict(id=r["条件ID"], text=r["条件"], kind=r["種類"], compare=r["比較の区分"], cls=r["分類"])
+                             for _, r in k.iterrows()]
+        r = rc.get(t)
+        row["paths"] = int(r["経路本数（テーマを通る）"]) if r is not None else None
+        row["own"] = int(r["自社に届く"]) if r is not None else None
+        row["comp"] = round(float(r["競合だけに届く割合（自社の取りこぼし）"]), 3) if r is not None else None
+        row["first_brands"] = nz(r["最初に届くブランド（上位3・本数）"]) if r is not None else None
+        os_ = opp[opp["テーマID"] == t]
+        row["opps"] = [dict(id=o["施策機会ID"], type=str(o["変化の型"]).split(" ")[0], size=int(o["施策機会規模（紐づくKWの検索数）"]),
+                            direct=int(o["うち直接のKWの検索数"]), fit=o["自社適合性"],
+                            caution=nz(o["表現の注意"]) or "", point=nz(o["提供情報（訴求ポイント）"]) or "",
+                            now=nz(o["現在の状態"]), ideal=nz(o["理想の状態"]), conf=nz(o["現在の状態の確度"]),
+                            apt={c: (o[f"初期適性_{c}"] if not pd.isna(o[f"初期適性_{c}"]) else "－") for c in CH},
+                            rank=int(o["06での順位"]))
+                       for _, o in os_.iterrows()]
+        themes.append(row)
+
+    data = dict(
+        kind="strategy_base", sources=dict(p2=os.path.basename(f2), p3=os.path.basename(f3), p4=os.path.basename(f4)),
+        themes=themes,
+        conditions=[dict(id=r["条件ID"], theme=r["テーマID"]) for _, r in cond.iterrows()],
+        all_cagr=round(float(g["ALL"]["年平均成長率（3年）"]), 3) if "ALL" in g else 0.0,
+        all_yoy=round(float(g["ALL"]["前年比（直近12か月）"]), 3) if "ALL" in g else None,
+        growth_index=idx.astype(object).where(idx.notna(), None).to_dict("records"),
+        persona=pers[["ペルソナ", "名前", "有効な検索数に対する割合"]].to_dict("records"),
+        unknown=unk.astype(object).where(unk.notna(), None).to_dict("records"),
+        appeal=tl[["テーマID", "訴求ポイント"]].astype(object).where(tl[["テーマID", "訴求ポイント"]].notna(), None).to_dict("records"),
+    )
+    os.makedirs(f"{case}/strategy/base", exist_ok=True)
+    out = new_name(f"{case}/strategy/base", "page_data", "json")
+    json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
+    print(f"{out}：テーマ {len(themes)}（照合済み {sum(t['matched'] for t in themes)}）・施策機会 {sum(len(t['opps']) for t in themes)}・条件 {len(data['conditions'])}")
+
+
+if __name__ == "__main__":
+    main()
