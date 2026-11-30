@@ -10,17 +10,23 @@
 - opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
-- channel/line/line_post.py（工程07 LINE・後段）：build（KUZENの設計シート LINE後段.xlsx）／check（検査だけ）。設定の雛形は channel/line/conf_template/line_post_*.tsv。仕様は docs/07_line_後段_仕様.md
+- channel/line/line_post.py（工程07 LINE・後段）：build（KUZENの設計シート LINE後段.xlsx）／check（検査だけ）。入力は前段の .json と選択TSVだけ。手順は channel/line/docs/（前段.md・後段.md・回答.md）。設定の雛形は channel/line/conf_template/line_post_*.tsv。仕様は docs/07_line_後段_仕様.md
 - channel/line/line_pre.py（工程07 LINE・前段）：build（LINE前段.xlsx と遷移図のデータ .json）／page（遷移図 HTML。テンプレートは page_template.html）／check（遷移図で書き出した選択TSVの検査）。設定の雛形は channel/line/conf_template（line_rules.tsv・line_text.tsv・lp_pages.tsv）。仕様は docs/07_line_前段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30k の版（正本）
+## 2026.11.30l の版（正本）
+- LINE・後段（channel/line/line_post.py）を新しい前段（30k）の受け渡しに合わせた。入力は前段の .json と選択TSVだけ（`--bdb` は使わない）。診断は .json の 診断＋選択TSVの 設問（Q1 テーマ／Q2 ペルソナ／Q3 重視／Q4 悩み）、差し込みの段階は選択TSVの 差し込み（line_post_ins の 段階は例外の指定だけ）、ボタンの行き先は選択TSVの 遷移先（パーツ<n>→LP-<n>・LPトップ→LP-TOP・カード）。LPのパーツと関心タグは .json から（LP-<n> は自動で作る）。禁止語は .json の 禁止語、本文の単位つきの数字は .json の 事実 にあるかを検査（ないとNG）、言い方の「Xは使わない」を検査し、対象テーマの言い方を「人が確認」に出す。前の型の .json・選択TSVは止める。B03の KUZEN の設定の文を副テーマなしに。
+- conf_template/line_post_rules.tsv：診断の役割を新しい型に、NG語_追加 をやめて 数字の例外 を足した。
+- channel/line/docs/（前段.md・後段.md・回答.md）：スキル lm-line-planner が読む手順。docs/07_line_後段_仕様.md に受け渡しの読み方とコマンド。
+- 確認：試行の案件で、前の型の選択TSVを新しい型に移し（前段 check NG0）、build（NG0）。前の版（30j、前段 30g・前の選択・--bdb）の出力と比べ、メッセージ・遷移先コンテンツ・タグ設計・診断アンケート・シナリオ骨格・ポップアップ・流入経路・LPの不足・計測とKPI・リッチメニュー・体験の流れは一致。違いは概要（元のファイル・受け取ったもの）、差し込みの段階の出どころ（指定→選択）、LPとの対応の列（テーマ・関心タグ）、表現チェック（禁止語の出典・言い方・事実）、分岐のB03・B04の文、検査の行だけ。遷移先と差し込みの枠を選択TSVで変えると、行き先・送らないが変わることを確かめた。前の型の .json・選択TSVは止まる。
+
+## 2026.11.30k の版
 - LINE・前段を後段の受け渡しに合わせて直した（channel/line/line_pre.py・page_template.html・conf_template）。診断を参考事例の型に（Q1 テーマ／Q2 ペルソナ／Q3 重視／Q4 悩み。Q3・Q4の選択肢は line_text.tsv の Q3-・Q4- の行で、根拠＝条件ID・パーツ番号・テーマID。候補は 診断の候補 シート）。差し込みの枠（line_rules）・遷移先の推奨（line_links.tsv）・LPのパーツと関心のタグ（line_parts.tsv）を遷移図で選び、選択TSVに 設問（Q1〜Q4）・差し込み・遷移先 の行を出す。.json に 事実（事業者側DBの特徴・価格・オファー、strategy/add の offer・price）・言い方（add の wording、strategy_channel の LINE の行）・禁止語（line_ng.tsv、出典つき）・表現の材料・LPの全パーツを入れる。`--case 案件フォルダ` で add を読む。B03・B04の動きを副テーマなしに。
 - strategy/add.py：使う施策に LINE を足せるようにした。雛形の台帳（conf_template/add/types.tsv）の offer・price・wording に LINE。
 - 確認：試行の案件で build・page・check。遷移図をヘッドレスで開き（スクリプトのエラー0）、既定の選択TSVが check を通る。前の型の選択TSVは check でNG（選び直し）。前の版（30g）と比べ、違いは段階6の材料の文・B03・B04の文と新しいキーだけ。
-- 注意：LINE・後段（line_post.py）はまだ前の型の選択TSVを読む。新しい前段の選択TSVで後段を作るのは次の版（後段の書き換え）から。それまで後段は 2026.11.30j を使う。
+- 注意：LINE・後段（line_post.py）はまだ前の型の選択TSVを読む。新しい前段の選択TSVで後段を作るのは次の版（2026.11.30l）から。
 
 ## 2026.11.30j の版
 - LINE・後段：差し込みのタグに 非:（そのタグがない人）を書けるようにし、種類 結果（悩み）・結果（重視）・誘い の既定の段階を雛形に足した（結果＝0、誘い＝1）。差し込みのボタンで付く関心のタグも「その段階より前のリンク」として数える。差し込みシートの段階に 指定／既定 を出す。

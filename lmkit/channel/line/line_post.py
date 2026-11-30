@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """工程07 LINE・後段：KUZENの設計シート（仕様は docs/07_line_後段_仕様.md）
 
-  python line_post.py build 前段.json 選択.tsv 設定フォルダ 出力.xlsx [--bdb 事業者側DB.xlsx]
-  python line_post.py check 前段.json 選択.tsv 設定フォルダ [--bdb 事業者側DB.xlsx]   ← 検査だけ（NGがあれば終了コード1）
+  python line_post.py build 前段.json 選択.tsv 設定フォルダ 出力.xlsx
+  python line_post.py check 前段.json 選択.tsv 設定フォルダ   ← 検査だけ（NGがあれば終了コード1）
+
+入力は前段の .json と選択TSVだけ（2026.11.30l〜）。LPのパーツ・事実・言い方・禁止語は .json から読む。
+事業者側DB（--bdb）・strategy/add は読まない（--bdb を付けても使わない）。
 """
 import csv, json, os, re, sys
 from openpyxl import Workbook, load_workbook
@@ -42,8 +45,10 @@ def split_list(v): return [x.strip() for x in re.split('[／/]', v or '') if x.s
 
 
 class Model:
-    def __init__(self, js, sel, conf, bdb):
+    def __init__(self, js, sel, conf):
         self.d = json.load(open(js, encoding='utf-8'))
+        if any('キー' not in q for q in self.d.get('診断', [])) or 'LPのパーツ' not in self.d:
+            raise SystemExit('前段の .json が前の型（診断にキーがない・LPのパーツがない）：前段を lmkit 2026.11.30k 以降で作り直す')
         self.case = re.sub(r'_\d{8}[a-z]?$', '', self.d['案件'].replace('LINE前段_', ''))
         self.js, self.selp = os.path.basename(js), os.path.basename(sel)
         self.sel = read_sel(sel)
@@ -70,27 +75,57 @@ class Model:
         self.q_sel = by('設問')
         self.br_sel = {r['ID']: r for r in by('分岐')}
         self.pop_mode = (by('ポップアップの出し方') or [{'値': ''}])[0]['値']
-        self.parts = self.read_parts(bdb) if bdb else {}
-        self.bdb = os.path.basename(bdb) if bdb else ''
-        self.ng, self.warn = [], []
+        self.ng, self.warn, self.notes = [], [], []
+        old = [r['ID'] for r in self.q_sel if r['ID'].startswith('Q2-') and r['ID'][3:] in self.TH]
+        if old: raise SystemExit('前の型の選択TSV（Q2がテーマ：' + '・'.join(old) + '）：新しい遷移図で選び直すか、選択を移す')
+        # 前段 .json の受け渡し（LPのパーツ・事実・言い方・禁止語）
+        self.parts = {p['番号']: p for p in self.d['LPのパーツ']}
+        self.own_lp = self.d.get('自社LP', '')
+        self.facts = self.d.get('事実', [])
+        self.wording = self.d.get('言い方', [])
+        self.ng_case = self.d.get('禁止語', [])
+        self.slot_sel = {r['ID']: r for r in by('差し込み')}
+        self.link_sel = {r['ID']: r for r in by('遷移先')}
+        self.auto_content()
+        for x in self.texts: x['遷移先'] = self.dest(x)
 
-    # ---------- 事業者側DB（自社LPのパーツ）
-    def read_parts(self, bdb):
-        wb = load_workbook(bdb, read_only=True, data_only=True)
-        lp_url = next((p['URL'] for p in self.pages.values() if p['種類'] == 'LP'), '')
-        lpid = None
-        if 'LP一覧' in wb.sheetnames:
-            for r in list(wb['LP一覧'].iter_rows(values_only=True))[1:]:
-                if r and r[4] and lp_url and str(r[4]).split('?')[0] == lp_url.split('?')[0]: lpid = r[0]; break
-        name = f'パーツDB_{lpid}' if lpid and f'パーツDB_{lpid}' in wb.sheetnames else next((n for n in wb.sheetnames if n.startswith('パーツDB_')), None)
-        if not name: return {}
-        it = wb[name].iter_rows(values_only=True); h = [str(x) for x in next(it)]
-        out = {}
-        for r in it:
-            row = dict(zip(h, r))
-            if row.get('順番') is None: continue
-            out[str(row['順番'])] = row
-        return out
+    # ---------- 遷移先（選択TSVの 遷移先 → コンテンツID）
+    def auto_content(self):
+        """LPのパーツ（LP-<番号>）とLPトップ（LP-TOP）は .json から作る。line_post_content に同じIDがあれば中身・作り方はそちらを使う。関心タグは .json（line_parts）が正"""
+        if 'LP-TOP' not in self.cont:
+            self.cont['LP-TOP'] = {'ID': 'LP-TOP', 'コンテンツ': 'LP：トップ', '作り方': '既存のLP', 'ページID': self.own_lp, 'LPパーツ': '', '補う条件': '', '関心タグ': '', '中身': 'LPのトップ'}
+        for n, p in self.parts.items():
+            cid = f'LP-{n}'; kan = f"関心:{p['関心']}" if p.get('関心') else ''
+            if cid in self.cont:
+                c = self.cont[cid]
+                if c.get('関心タグ', '') != kan:
+                    self.notes.append((f'遷移先 {cid} の関心タグ', '警告', f"line_post_content「{c.get('関心タグ', '')}」→ 前段（line_parts）の「{kan}」を使う"))
+                c['関心タグ'] = kan; c.setdefault('LPパーツ', n); c['LPパーツ'] = c['LPパーツ'] or n
+                continue
+            self.cont[cid] = {'ID': cid, 'コンテンツ': f"LP：{(p.get('見出し') or '')[:24]}", '作り方': '既存のLP（アンカーを付ける）', 'ページID': self.own_lp, 'LPパーツ': n, '補う条件': '', '関心タグ': kan, '中身': 'LPの該当箇所にアンカーを付けて、リンク先にする'}
+
+    def card_of(self, t):
+        cs = [cid for cid, c in self.cont.items() if not c.get('ページID') and cid.endswith('-' + t)]
+        return cs[0] if len(cs) == 1 else ''
+
+    def dest(self, x):
+        t, n = x['テーマID'], x['段階']
+        cur = x.get('遷移先', '')
+        if x['入口'] not in ('全入口', '診断結果'): return cur      # 入口の段階0（診断・Q&Aを渡す）は本文のまま
+        r = self.link_sel.get(f'{t}-{n}')
+        if not r or r['採用'] != '○':
+            if cur: self.notes.append((f"{x['本文ID']} の遷移先", '警告', f'選択TSVに 遷移先 {t}-{n} がない（本文の {cur} を使う）'))
+            return cur
+        v = r['値']
+        if v.startswith('パーツ'): new = f'LP-{v[3:]}'
+        elif v == 'LPトップ': new = 'LP-TOP'
+        elif v == 'カード': new = cur if cur in self.cont and not self.cont[cur].get('ページID') else self.card_of(t)
+        else: new = ''
+        if v == 'カード' and not new:
+            self.notes.append((f"{x['本文ID']} の遷移先（カード）", 'NG', f'line_post_content にテーマ {t} のカード（ID 末尾 -{t}）がない'))
+        if cur and new != cur:
+            self.notes.append((f"{x['本文ID']} の遷移先", '警告', f'本文の {cur} → 選択TSVの {v}（{new}）を使う'))
+        return new
 
     # ---------- 段階
     def adopted(self, t, n):
@@ -124,29 +159,60 @@ class Model:
         return f'LINE内カード {cid}'
 
     # ---------- 表現
+    def ng_words(self):
+        """共通（line_post_rules の NG語）＋案件（.json の 禁止語）。NG語_追加 は前の版の書き方（読むが警告）"""
+        return list(dict.fromkeys(split_list(self.R.get('NG語', '')) + [x['語'] for x in self.ng_case] + split_list(self.R.get('NG語_追加', ''))))
+
+    def fact_text(self): return ' '.join(f"{f.get('値', '')} {f.get('注記', '')} {f.get('原文', '')}" for f in self.facts)
+
+    NUM = re.compile(r'(\d[\d,]*(?:\.\d+)?)\s*(万枚|枚|円|着|日間|日|hPa|％|%|cm|名)')
+
+    def num_check(self, s):
+        """本文の数字（単位つき）が事実の一覧にあるか。例外は line_post_rules の 数字の例外（例：30秒／4つ）"""
+        ft = self.fact_text().replace(',', '')
+        exc = split_list(self.R.get('数字の例外', ''))
+        out = []
+        for v, u in self.NUM.findall(s):
+            tok = v.replace(',', '')
+            if f'{v}{u}' in exc or f'{tok}{u}' in exc: continue
+            if u in ('日間', '日') and re.search(rf'{tok}日', ft): continue
+            if u in ('％', '%') and re.search(rf'{re.escape(tok)}\s*[％%]', ft): continue
+            if u in ('万枚', '枚', '円', '着', 'hPa', 'cm', '名') and re.search(rf'(?<![\d.]){re.escape(tok)}(?![\d.])', ft): continue
+            out.append(f'{v}{u}')
+        return out
+
+    def wording_for(self, t):
+        return [w for w in self.wording if any(o == t or o.startswith(t + '-') for o in split_list(w.get('対象', '').replace('・', '／')))]
+
     def text_check(self, s):
-        ng = split_list(self.R.get('NG語', '')) + split_list(self.R.get('NG語_追加', ''))
+        ng = self.ng_words()
         hit = [w for w in ng if w and w in s]
         notes = []
         if re.search(r'\d+\s*hPa', s) and '測定条件' not in s: notes.append('hPaの数値に測定条件がない')
         if '補整' in s and '着用中' not in s: notes.append('補整に着用中の注記がない')
         blanks = [b for b in split_list(self.R.get('空欄の印', '')) if b.strip('【】') and b.strip('【】') in s]
         if blanks: notes.append('空欄あり（' + '・'.join(blanks) + '）')
+        nn = self.num_check(s)
+        if nn: hit += ['事実の一覧にない数字 ' + '・'.join(nn)]
         if hit: return 'NG：' + '・'.join(hit)
         return '注意：' + '／'.join(notes) if notes else 'OK'
 
     # ---------- 診断
     def diagnosis(self):
-        qtext = {r['設問']: r['選択肢'] for r in self.diag if r['選択肢ID'] == '設問'}
+        """設問・選択肢は前段の .json と選択TSV（設問 Q1〜Q4、採用○）から。line_post_diag は設問文の言い換えとメモだけ"""
+        qtext = {q['キー']: re.sub(r'^Q\d\s*', '', q['設問']) for q in self.d['診断']}
+        qtext.update({r['設問']: r['選択肢'] for r in self.diag if r['選択肢ID'] == '設問'})
+        memo = {(r['設問'], r['選択肢ID']): r.get('メモ', '') for r in self.diag if r['選択肢ID'] != '設問'}
+        on = {r['ID'] for r in self.q_sel if r['採用'] == '○'}
+        skip = {r['ID'] for r in self.by('設問の扱い') if r['採用'] == 'スキップ'}
         Q = []
-        for r in self.q_sel:
-            if r['採用'] != '○': continue
-            q, oid = r['ID'].split('-', 1)
-            if q == 'Q1': Q.append(('Q1', oid, r['値'], f'テーマ:{oid}', ''))
-            if q == 'Q3': Q.append(('Q2', oid, r['値'], f'ペルソナ:{oid}', ''))
-        for r in self.diag:
-            if r['選択肢ID'] == '設問' or r['設問'] not in ('Q3', 'Q4'): continue
-            Q.append((r['設問'], r['選択肢ID'], r['選択肢'], r['タグ'], r.get('メモ', '')))
+        for q in self.d['診断']:
+            k = q['キー']
+            for o in q['選択肢']:
+                if f"{k}-{o['ID']}" not in on: continue
+                m = memo.get((k, o['ID']), '') or (f"根拠 {o['根拠']}" if o.get('根拠') else '')
+                if k in skip: m = ('スキップ（タグを自動で付ける）。' + m).strip('。')
+                Q.append((k, o['ID'], o['文'], f"{q['タグ']}:{o.get('タグ名') or o['ID']}", m))
         return qtext, Q
 
     def tags_of(self, i): return split_list(i.get('タグ', ''))
@@ -165,15 +231,37 @@ class Model:
     def click_tag(self, cid): return (self.cont.get(cid) or {}).get('関心タグ', '')
 
     def ins_stage(self, i, t):
+        """段階＝line_post_ins の 段階（例外の指定）→ 選択TSVの 差し込み（種類ごと）→ line_post_rules の既定。差し込みの枠が不採用なら送らない"""
+        r = self.slot_sel.get(i['種類'])
+        if r and r['採用'] != '○' and not i.get('段階'): return None, None
         dflt = {k: int(v) for k, v in (x.split('=') for x in split_list(self.R.get('差し込みの既定の段階', '')))}
-        n = int(i['段階']) if i.get('段階') else dflt.get(i['種類'])
+        if i.get('段階'): n = int(i['段階'])
+        elif r and r['値'].isdigit(): n = int(r['値'])
+        else: n = dflt.get(i['種類'])
         return n, (self.resolve(t, n) if n is not None else None)
+
+    def ins_src(self, i):
+        if i.get('段階'): return '指定'
+        r = self.slot_sel.get(i['種類'])
+        return '選択' if r else '既定'
+
 
     # ---------- 検査
     def run_checks(self):
-        C = []
+        C = list(self.notes)
         def chk(name, ok, msg='', level='NG'):
             C.append((name, 'OK' if ok else level, msg))
+        # 受け渡し（前段 .json・選択TSV）
+        kinds = [x['種類'] for x in self.d.get('差し込みの枠', [])]
+        chk('選択TSVに差し込みの行（種類ごと）がある', all(k in self.slot_sel for k in kinds), '・'.join(k for k in kinds if k not in self.slot_sel))
+        for i in self.ins:
+            chk(f"差し込み {i['ID']} の種類（{i['種類']}）が差し込みの枠にある", i['種類'] in kinds)
+        chk('選択TSVに遷移先の行がある', bool(self.link_sel), '後段は本文の遷移先を使う', '警告')
+        chk('前段の禁止語に出典がある', all(x.get('出典') for x in self.ng_case), '・'.join(x['語'] for x in self.ng_case if not x.get('出典')))
+        chk('前段の事実の一覧がある', bool(self.facts), '本文の数字を確かめられない')
+        if self.R.get('NG語_追加'):
+            extra = [w for w in split_list(self.R['NG語_追加']) if w not in {x['語'] for x in self.ng_case}]
+            chk('line_post_rules の NG語_追加 は前の版の書き方（案件の禁止語は前段の line_ng に）', not extra, '前段にない語：' + '・'.join(extra) if extra else '前段と同じ語なので消してよい', '警告')
         pops = [r['ID'] for r in self.pop]
         chk('ポップアップのテーマはシナリオに含まれる', set(pops) <= set(self.scen), '、'.join(set(pops) - set(self.scen)))
         chk('採用シナリオの段階0は採用', all(self.adopted(t, 0) for t in self.scen))
@@ -181,8 +269,6 @@ class Model:
         q1 = [o for q, o, *_ in Q if q == 'Q1']
         chk('診断Q1の選択肢＝採用シナリオ', set(q1) == set(self.scen), '・'.join(q1))
         chk('ポップアップの出し方がテーマの数と合う', (len(pops) >= 2) == self.pop_mode.startswith('ローテーション'), self.pop_mode)
-        unused = [r['ID'] for r in self.q_sel if r['採用'] == '○' and r['ID'].split('-')[0] in ('Q2', 'Q4')]
-        if unused: chk('前段のQ2（副テーマ）・Q4（選び方）は使わない', False, '、'.join(unused), '警告')
         for q in ('Q1', 'Q2', 'Q3', 'Q4'):
             chk(f'診断{q}の設問文がある', q in qtext)
         # 本文
@@ -207,7 +293,9 @@ class Model:
                 chk(f"{x.get('本文ID') or x.get('ID')} の遷移先 {x['遷移先']} がある", x['遷移先'] in self.cont)
             elif x.get('段階', '') not in ('0', '') and x.get('入口') != '診断結果' and 'ID' not in x:
                 chk(f"{x['本文ID']} にボタン・遷移先", False, 'クリックを測れない', '警告')
+        used = {x.get('遷移先') for x in self.texts + self.ins if x.get('遷移先')}
         for cid, c in self.cont.items():
+            if cid not in used: continue
             if c.get('ページID'):
                 u = self.pages.get(c['ページID'], {}).get('URL', '')
                 chk(f'遷移先 {cid} のURL', bool(u) and '要確認' not in u, c['ページID'], '警告')
@@ -217,7 +305,7 @@ class Model:
         # 診断の使い道
         used_tags = set()
         for x in self.ins: used_tags.update(self.tags_of(x))
-        kan_tags = {c.get('関心タグ') for c in self.cont.values() if c.get('関心タグ')}
+        kan_tags = {c.get('関心タグ') for cid, c in self.cont.items() if c.get('関心タグ') and cid in used}
         for k in sorted(kan_tags):
             chk(f'関心タグ {k} の使い道（差し込み）', k in used_tags, '差し込みのタグにない', '警告')
         for i in self.ins:
@@ -235,7 +323,7 @@ class Model:
         for i in self.ins:
             for t in self.scen:
                 n, r = self.ins_stage(i, t)
-                if r is None: chk(f"差し込み {i['ID']}（{t}）の段階", False, f'段階{n}以降に採用がない', '警告')
+                if r is None: chk(f"差し込み {i['ID']}（{t}）の段階", False, f'段階{n}以降に採用がない' if n is not None else '差し込みの枠が不採用', '警告')
         # 表現
         for x in self.texts + self.ins:
             res = self.text_check(x['本文'])
@@ -243,6 +331,14 @@ class Model:
         for c in self.cont.values():
             res = self.text_check(c['中身'])
             if res.startswith('NG'): chk(f"遷移先 {c['ID']} の表現", False, res)
+        # 言い方（前段 .json の 言い方。採用シナリオのテーマが対象のもの）
+        for w in self.wording:
+            for x in re.findall(r'([^（、。／]+?)は使わない', w['言い方']):
+                bad = [y.get('本文ID') or y.get('ID') for y in self.texts + self.ins if x.strip() in y['本文']]
+                chk(f"言い方 {w['ID']}：{x.strip()}は使わない", not bad, '・'.join(bad))
+        for t in self.scen:
+            for w in self.wording_for(t):
+                chk(f"言い方 {w['ID']}（対象 {w['対象']}）を {t} の本文で守っているか", False, w['言い方'], '人が確認')
         pv = self.R.get('診断の前の表示', '')
         for x in self.texts:
             if x['段階'] == '0' and x['入口'] == '診断':
@@ -274,9 +370,9 @@ NGF = PatternFill('solid', fgColor='F8CBAD'); GRAY = PatternFill('solid', fgColo
 
 
 def build(argv, write=True):
-    bdb = opt(argv, '--bdb')
+    if opt(argv, '--bdb'): print('注意：--bdb は使わない（LPのパーツは前段の .json から読む）')
     js, sel, conf = argv[:3]; out = argv[3] if write else None
-    M = Model(js, sel, conf, bdb)
+    M = Model(js, sel, conf)
     C = M.run_checks()
     ng = [c for c in C if c[1] == 'NG']; wn = [c for c in C if c[1] == '警告']
     print(f'検査 {len(C)} ／NG {len(ng)} ／警告 {len(wn)}')
@@ -304,10 +400,10 @@ def build(argv, write=True):
     sc = M.scen; st0 = M.stages(sc[0]) if sc else []
     blanks = sorted({b for x in T + M.ins + list(M.cont.values()) for b in split_list(M.R.get('空欄の印', '')) if b.strip('【】') in (x.get('本文') or x.get('中身') or '')})
     summ = [
-        ('案件', M.case), ('元の前段', M.js), ('元の選択', M.selp), ('事業者側DB', M.bdb or '（なし）'),
+        ('案件', M.case), ('元の前段', M.js), ('元の選択', M.selp), ('前段から受け取ったもの', f"LPのパーツ{len(M.parts)}・事実{len(M.facts)}・言い方{len(M.wording)}・禁止語{len(M.ng_case)}（事業者側DB・strategy/add は読まない）"),
         ('目的', 'LP→離脱時のポップアップ→LINE友だち追加→友だち特典（診断・Q&Aなど）→シナリオ→LP→購入。流入元は分からないので、ポップアップのテーマと診断の回答で出し分ける'),
         ('分岐の軸', f"シナリオのテーマ（{'・'.join(sc)}）×入口。診断でペルソナ・重視・悩みのタグを足し、差し込み吹き出しで中身を変える"),
-        ('規模', f"ポップアップ{len(M.pop)}・メッセージ{len(T)}・差し込み{len(M.ins)}・遷移先{len(M.cont)}"),
+        ('規模', f"ポップアップ{len(M.pop)}・メッセージ{len(T)}・差し込み{len(M.ins)}・遷移先{len({x.get('遷移先') for x in T + M.ins if x.get('遷移先')})}"),
         ('診断の型', M.R.get('診断の役割', '')),
         ('配信する段階', '・'.join(f"{n}（{M.STG[n]['目的']}）{M.when(n)}" for n in st0)),
         ('送らない段階', '・'.join(f"{n}（{M.STG[n]['目的']}）" for n in range(7) if n not in st0) + '：次の段階へ進む（日数は詰めない）'),
@@ -392,7 +488,7 @@ def build(argv, write=True):
             n, r = M.ins_stage(i, t)
             res.append(f'{t}：段階{r}（{t}-{r}）の直後' if r is not None else f'{t}：送らない（段階{n}以降に採用なし）')
         n0 = M.ins_stage(i, sc[0])[0] if sc else ''
-        rows.append((i['ID'], i['種類'], M.cond_text(i), (f"指定 段階{n0}" if i.get('段階') else f"既定 段階{n0}"), '／'.join(res), i['本文'], i['ボタン'], i['遷移先'], M.link(i['遷移先'], '{テーマ}', n0 or 0), i.get('メモ', ''), M.text_check(i['本文'])))
+        rows.append((i['ID'], i['種類'], M.cond_text(i), (f"{M.ins_src(i)} 段階{n0}" if n0 is not None else '送らない（枠が不採用）'), '／'.join(res), i['本文'], i['ボタン'], i['遷移先'], M.link(i['遷移先'], '{テーマ}', n0 or 0), i.get('メモ', ''), M.text_check(i['本文'])))
     sheet('差し込み吹き出し', ['ID', '種類', '送る条件（タグ）', '段階', '送るタイミング', '本文', 'ボタン', '遷移先ID', 'リンク', 'メモ', '検査'], rows, [10, 8, 36, 10, 40, 56, 14, 12, 34, 30, 24], colorcol=10)
     # 遷移先
     users = {}
@@ -400,10 +496,11 @@ def build(argv, write=True):
         if x.get('遷移先'): users.setdefault(x['遷移先'], []).append(x.get('本文ID') or x.get('ID'))
     rows = []
     for cid, c in M.cont.items():
+        if cid.startswith('LP-') and cid not in users and cid != 'LP-TOP' and not c.get('補う条件'): continue
         how = c['作り方']
         if c.get('LPパーツ'):
             p = M.parts.get(c['LPパーツ'], {})
-            how += f"（パーツ{c['LPパーツ']}：{p.get('見出し・キャッチ（原文）', '')}）" if p else f"（パーツ{c['LPパーツ']}）"
+            how += f"（パーツ{c['LPパーツ']}：{p.get('見出し', '')}）" if p else f"（パーツ{c['LPパーツ']}）"
         rows.append((cid, c['コンテンツ'] + (f"（クリックで {c['関心タグ']}）" if c.get('関心タグ') else ''), how, M.link(cid, '{テーマ}', '{段階}') if c.get('ページID') else 'LINE内カード', '、'.join(users.get(cid, [])) or '（使っていない）', c.get('補う条件', ''), c['中身'], M.text_check(c['中身'])))
     sheet('遷移先コンテンツ', ['ID', 'コンテンツ', '作り方', 'リンク（雛形）', '使うメッセージ', '補う条件', '中身（下書き）', '検査'], rows, [14, 26, 40, 40, 24, 14, 60, 22], colorcol=7)
     # LPとの対応
@@ -412,12 +509,12 @@ def build(argv, write=True):
     for cid, c in M.cont.items():
         if c.get('LPパーツ'): use_by_part.setdefault(c['LPパーツ'], []).append(f"{cid}（{'、'.join(users.get(cid, [])) or '未使用'}）")
     for k, p in sorted(M.parts.items(), key=lambda kv: int(kv[0])):
-        txt = f"{p.get('見出し・キャッチ（原文）') or ''} {p.get('本文・要点（原文）') or ''}"
-        ngw = [w for w in split_list(M.R.get('NG語', '')) + split_list(M.R.get('NG語_追加', '')) if w in txt]
-        rows.append((int(k), p.get('パーツ種別', ''), p.get('位置（上端px）', ''), (p.get('見出し・キャッチ（原文）') or '')[:60], (p.get('本文・要点（原文）') or '')[:120], '、'.join(use_by_part.get(k, [])) or '—', ('LINEでは使わない語：' + '・'.join(ngw)) if ngw else ''))
-    ws = sheet('LPとの対応', ['LPのパーツ', 'パーツ種別', '位置（上端px）', '見出し（原文）', '要点（原文）', 'LINEでの使い道', '注意'], rows, [8, 14, 10, 40, 60, 40, 30])
+        txt = f"{p.get('見出し') or ''} {p.get('要点') or ''}"
+        ngw = [w for w in M.ng_words() if w in txt]
+        rows.append((int(k), p.get('種別', ''), '・'.join(p.get('テーマID') or []), p.get('関心', ''), (p.get('見出し') or '')[:60], (p.get('要点') or '')[:120], '、'.join(use_by_part.get(k, [])) or '—', ('LINEでは使わない語：' + '・'.join(ngw)) if ngw else ''))
+    ws = sheet('LPとの対応', ['LPのパーツ', 'パーツ種別', 'テーマ', '関心タグ', '見出し（原文）', '要点（原文）', 'LINEでの使い道', '注意'], rows, [8, 14, 14, 10, 40, 60, 40, 30])
     for row in ws.iter_rows(min_row=2):
-        if row[6].value: row[6].fill = WARN
+        if row[7].value: row[7].fill = WARN
     # LPの不足
     gap_sel = {r['ID']: r for r in M.by('不足')}
     supp = {}
@@ -444,7 +541,7 @@ def build(argv, write=True):
             res = '行き先：' + '・'.join(f'{t}→段階{v}' for t, v in d.items()) + ('。URL未確定のあいだは設定しない' if '要確認' in w.get('URL', '要確認') else '')
         if bid == 'B03':
             th = [p['ページID'] for p in M.pages.values() if p.get('テーマID')]
-            kz, res = 'KUZENタグ（テーマの付いたページ）→ テーマ（副）を足す', ('対象：' + '・'.join(th)) if th else 'テーマの付いたページがない → 今は動かない'
+            kz, res = 'KUZENタグ（テーマの付いたページ）→ 段階6の切り替え先のタグ（切替:テーマ）を付ける', ('対象：' + '・'.join(th)) if th else 'テーマの付いたページがない → 今は動かない'
         if bid == 'B04':
             kz = 'タグ「行動:リンククリック」なしの人を抽出 → 段階6の本文を切り替え'
             res = '・'.join(f"{t}：段階{M.resolve(t, b04)}の配信前に判定→{M.switch_to(t) or '自分のテーマのまま'}" for t in sc)
@@ -464,7 +561,10 @@ def build(argv, write=True):
     sheet('計測とKPI', ['段階', '指標', '計算', 'どこで測るか', '見方'], rows, [14, 20, 24, 30, 30])
     # 表現チェック
     rows = [(w, '効能・安全性・比較の断定のおそれ（共通）') for w in split_list(M.R.get('NG語', ''))]
-    rows += [(w, '案件の禁止語') for w in split_list(M.R.get('NG語_追加', ''))]
+    rows += [(x['語'], f"案件の禁止語：{x['理由']}（出典：{x['出典']}）") for x in M.ng_case]
+    rows += [(w['ID'], f"言い方（対象 {w['対象']}）：{w['言い方']}（出典：{w['出典']}）") for w in M.wording]
+    rows += [('数字', '本文の数字（円・枚・着・日・hPa・%・cm・名）は事実の一覧にあるものだけ。事実の一覧は下の行')]
+    rows += [(f"事実：{f['項目']}", f"{f['値']}（{f.get('注記', '')}／{f.get('元', '')}）") for f in M.facts]
     rows += [('hPa', '数値は測定条件とあわせて示す'), ('補整', '「着用中の補整」の注記を同じ文か直後に付ける'), ('取得する情報', '診断の前に利用目的を表示する：' + M.R.get('診断の前の表示', ''))]
     rows += [(b, '配信前に埋める') for b in split_list(M.R.get('空欄の印', ''))]
     sheet('表現チェック', ['語', '理由'], rows, [24, 70])
