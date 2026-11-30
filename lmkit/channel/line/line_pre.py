@@ -4,7 +4,7 @@
 #       → 出力.xlsx と 出力.json（遷移図のデータ）
 #   python line_pre.py page 出力.json 遷移図.html          ← page_template.html にデータを入れる
 #   python line_pre.py check 出力.json 選択.tsv            ← 遷移図で書き出した選択TSVの検査
-# 設定フォルダ（雛形は conf_template）：line_rules.tsv／line_text.tsv（Claudeが書く）／lp_parts.tsv（Claudeが書く）
+# 設定フォルダ（雛形は conf_template）：line_rules.tsv／line_text.tsv（Claudeが書く）／lp_pages.tsv（URLの一覧。LP内のパーツは判別できないので、URL単位）
 # 仕様：docs/07_line_前段_仕様.md
 import sys, os, re, json, pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -45,14 +45,15 @@ def build(argv):
     STRONG = sp(RU.get('入口の推奨_不安Q&Aの語', ''))
     ENT_ST = dict(x.split('=') for x in sp(RU['入口の推奨_段階']))
     LP_NOW = sp(RU['今のLPで受ける区分']); LP_NEW = sp(RU['新規にする区分'])
-    BUY_PT = sp(RU['購入系のパーツ種別'])
+    BUY_PG = sp(RU.get('購入系のページの種類', '購入ページ'))
+    SKIP_ACT = sp(RU.get('不採用の対応', '次の段階へ進む／共通テーマの材料で送る／シナリオを止める'))
     BR = []
     for x in sp(RU['分岐']):
         i, k, a = x.split('=', 2); BR.append({'分岐ID': i, 'きっかけ': k, '動き': a})
     MODES = sp(RU['ポップアップの出し方'])
     LT = read_tsv(os.path.join(CONF, 'line_text.tsv'))
     LT = LT.set_index('テーマID') if len(LT) else pd.DataFrame()
-    LPP = read_tsv(os.path.join(CONF, 'lp_parts.tsv'))
+    LPG = read_tsv(os.path.join(CONF, 'lp_pages.tsv'))
 
     O = pd.read_excel(OPP, sheet_name='施策機会一覧').fillna('')
     CL = pd.read_excel(OPP, sheet_name='施策機会_条件対応').fillna('')
@@ -78,30 +79,15 @@ def build(argv):
     if 'LINE' not in ' '.join(O.columns):
         warn.append('06の初期適性に LINE の列がない（方針A：前段で変化の型から割り当てた）')
 
-    # LPパーツ
-    parts = []
-    if BDB:
+    # ページ（URL単位）
+    pages = [{k: s(r[k]) for k in ['ページID', 'URL', '種類', 'テーマID', 'メモ']} for _, r in LPG.iterrows()] if len(LPG) else []
+    if BDB and not any(p['種類'] == 'LP' for p in pages):
         LPL = pd.read_excel(BDB, sheet_name='LP一覧').fillna('')
-        own = LPL[LPL['ブランド'].astype(str).str.contains('自社')]
-        for lp in own['LP_ID']:
-            try:
-                P = pd.read_excel(BDB, sheet_name=f'パーツDB_{lp}').fillna('')
-            except ValueError:
-                continue
-            for _, r in P.iterrows():
-                parts.append({'LP_ID': lp, '順番': int(r['順番']), 'パーツ種別': s(r['パーツ種別']),
-                              '見出し': s(r['見出し・キャッチ（原文）']), '消費者の言葉': s(r['消費者の言葉（辞書）']).strip('／'),
-                              'テーマID': '', '行動': '購入検討' if s(r['パーツ種別']) in BUY_PT else ''})
-    if len(LPP):
-        idx = {(p['LP_ID'], p['順番']): p for p in parts}
-        for _, r in LPP.iterrows():
-            k = (r['LP_ID'], int(r['順番']))
-            if k in idx:
-                if r['テーマID']: idx[k]['テーマID'] = r['テーマID']
-                if r['行動']: idx[k]['行動'] = r['行動']
-            else:
-                warn.append(f'lp_parts.tsv のパーツがパーツDBにない：{k}')
-
+        for _, r in LPL[LPL['ブランド'].astype(str).str.contains('自社')].iterrows():
+            pages.append({'ページID': s(r['LP_ID']), 'URL': s(r['URL']), '種類': 'LP', 'テーマID': '', 'メモ': '事業者側DBのLP一覧から'})
+    for p in pages:
+        if not p['URL'].startswith('http'):
+            warn.append(f"URLが未確定のページ：{p['ページID']}（{p['種類']}）")
     # テーマ
     maxsc = float(BF['規模（月の検索回数の推計）'].astype(float).max())
     matched = set(TH['テーマID'])
@@ -137,7 +123,7 @@ def build(argv):
                       '比較の区分': s(c['比較の区分']), 'LP対応': s(c['LP対応'])} for _, c in conds.iterrows()],
             '訴求': [{'番号': s(a['番号']), '訴求の型': s(a['訴求の型']), '訴求ポイント': s(a['訴求ポイント']), '比較の区分': s(a['比較の区分'])}
                      for _, a in AP[AP['テーマID'] == tid].iterrows()],
-            '段階': [], 'LPパーツ': [f"{p['LP_ID']}-{p['順番']}" for p in parts if p['テーマID'] == tid],
+            '段階': [], 'ページ': [p['ページID'] for p in pages if p['テーマID'] == tid],
         }
         # 段階0〜6
         for stg in STAGES:
@@ -148,8 +134,9 @@ def build(argv):
             elif n == 1:
                 mat = [x for x in [th['インサイト'], th['生の声']] if x]; srcs = ['ブリーフ07', 'CEP 生の声']
             elif n == 6:
-                mat = [x for x in [('時期：' + th['時期']) if th['時期'] else '', ('次の行動：' + th['次の行動']) if th['次の行動'] else ''] if x]
-                srcs = ['CEP 時期・次の行動']
+                mat = [x for x in ['切り替え先：診断Q2（ほかにも気になること）のテーマ。なければ次の行動のテーマ',
+                                   ('時期：' + th['時期']) if th['時期'] else '', ('次の行動：' + th['次の行動']) if th['次の行動'] else ''] if x]
+                srcs = ['診断Q2', 'CEP 時期・次の行動']
             if n in ST_TYPE:
                 t = ST_TYPE[n]
                 oo = ops[(ops['型'] == t) & (~ops['型'].isin(NO_TYPE))]
@@ -182,9 +169,11 @@ def build(argv):
     themes.sort(key=lambda t: -t['規模'])
 
     # 診断
-    diag = [{'設問': 'Q1 いちばん気になること', 'タグ': 'テーマ', '選択肢': [{'ID': t['テーマID'], '文': t['Q1の選択肢']} for t in themes if t['種別'] == 'CEP']},
-            {'設問': 'Q2 あなたに近いもの', 'タグ': 'ペルソナ', '選択肢': [{'ID': s(p['ペルソナ']), '文': s(p['名前'])} for _, p in PL.iterrows()]},
-            {'設問': 'Q3 選ぶときに気になること', 'タグ': '重視', '選択肢': [{'ID': t['テーマID'], '文': t['テーマ名']} for t in themes if t['種別'] not in ('CEP', 'カテゴリ全般', '手段')]}]
+    q1 = [{'ID': t['テーマID'], '文': t['Q1の選択肢']} for t in themes]
+    diag = [{'設問': 'Q1 いちばん気になること（1つ）', 'タグ': 'テーマ（主）', '選択肢': q1, '元': 'シナリオのテーマ'},
+            {'設問': 'Q2 ほかにも気になること（複数可・任意）', 'タグ': 'テーマ（副）', '選択肢': q1, '元': 'シナリオのテーマ'},
+            {'設問': 'Q3 あなたに近いもの', 'タグ': 'ペルソナ', '選択肢': [{'ID': s(p['ペルソナ']), '文': s(p['名前'])} for _, p in PL.iterrows()], '元': 'ペルソナ一覧'},
+            {'設問': 'Q4 選ぶときに気になること', 'タグ': '重視', '選択肢': [{'ID': t['テーマID'], '文': t['テーマ名']} for t in themes if t['種別'] not in ('CEP', 'カテゴリ全般', '手段')], '元': '選び方のテーマ'}]
 
     # 充足判定
     unk = UN[UN['区分'].astype(str).str.contains('要確認')] if len(UN) else UN
@@ -193,7 +182,8 @@ def build(argv):
         bad = [c['条件ID'] for c in cs if c['比較の区分'] in ('自社が不明', '弱み')]
         return ('不足', '価格・オファーが不明・弱み：' + '・'.join(bad)) if bad else ('充足', '')
     def g_offer(t): return ('不足', f"入口（推奨：{t['入口の推奨']}）の特典の中身") if t['入口の推奨'] == '友だち限定特典' else ('充足', '特典は診断・ガイド・Q&A（中身は後段で作る）')
-    def g_track(t): return ('不足', 'LP閲覧（パーツ）と購入完了のKUZENタグの設置の可否')
+    miss = [p['種類'] for p in pages if not p['URL'].startswith('http')]
+    def g_track(t): return ('不足', '購入ページ・購入完了のURLとKUZENタグの設置の可否' + ('（未確定：' + '・'.join(miss) + '）' if miss else '')) if miss or not pages else ('充足', 'URLは lp_pages.tsv')
     def g_test(t): return ('不足', 'どの入口・訴求が友だち追加とCVにつながるか', '実行しないと分からない')
     def g_o5(t):
         r = O[(O['テーマID'] == t['テーマID']) & (O['型'].isin(NO_TYPE))]
@@ -216,7 +206,7 @@ def build(argv):
     chk.append(('段階3〜5の状態', '空欄なし' if not miss else '・'.join(miss), 'OK' if not miss else 'NG'))
     st_cnt = pd.Series([st['状態'] for t in themes if t['照合'] == '照合済み' for st in t['段階']]).value_counts().to_dict()
     chk.append(('段階の状態（照合済みテーマ）', '／'.join(f'{k} {v}' for k, v in st_cnt.items()), '参考'))
-    chk.append(('LPパーツ（自社）', f"{len(parts)}（テーマ付き {sum(1 for p in parts if p['テーマID'])}・購入検討 {sum(1 for p in parts if p['行動'] == '購入検討')}）", 'OK' if parts else '注意（--bdb なし）'))
+    chk.append(('ページ（URL単位）', f"{len(pages)}（購入系 {sum(1 for p in pages if p['種類'] in BUY_PG)}・テーマ付き {sum(1 for p in pages if p['テーマID'])}）", 'OK' if pages else '注意（lp_pages.tsv なし）'))
     chk.append(('ポップアップの見出し案', f"{sum(1 for t in themes if t['見出し案'])}／{len(themes)}", '参考'))
     long = [t['テーマID'] for t in themes if len(t['見出し案']) > 22]
     chk.append(('見出し案22字以内', '超過なし' if not long else '・'.join(long), 'OK' if not long else 'NG'))
@@ -224,7 +214,7 @@ def build(argv):
 
     data = {'案件': os.path.splitext(os.path.basename(OUT))[0], 'ニーズの基準': f"最大のテーマ規模（{int(maxsc):,}）＝100",
             '入口': ENTRIES, 'ポップアップの出し方': MODES, '段階': STAGES, '分岐': BR, '診断': diag,
-            'テーマ': themes, 'LPパーツ': parts, '充足判定': GP.to_dict('records'), '警告': warn}
+            'テーマ': themes, 'ページ': pages, '不採用の対応': SKIP_ACT, '購入系のページ': BUY_PG, '充足判定': GP.to_dict('records'), '警告': warn}
     with open(os.path.splitext(OUT)[0] + '.json', 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
 
@@ -244,11 +234,13 @@ def build(argv):
             ('入口', '／'.join(ENTRIES) + '。推奨はルールで決め、遷移図で変えられる'),
             ('状態', '材料あり／共通で受ける（共通テーマのO3・O4を使う）／材料なし'),
             ('リンク先', '今のLP（LP対応が受けられる）／新規（LINE内のカード）'),
+            ('ポップアップとシナリオ', 'ポップアップのテーマ＝クリエイティブを作るテーマ。シナリオのテーマ＝診断Q1・Q2の選択肢になり、段階0〜6を送るテーマ。1対1ではない。ポップアップのテーマはシナリオに含める（診断に答えない人はポップアップのテーマのシナリオへ）'),
+            ('不採用の段階', '送らない。対応（既定：次の段階へ進む）とメモを選択TSVで後段に渡す。残りの段階は友だち追加からの日数のまま。段階0は不採用にできない'),
             ('選択TSV', '遷移図で書き出す。列：種類・ID・採用・値・メモ。後段はこれだけを読む')]
     info = [('ファイルの種類', 'LINE・前段（工程07）。遷移図のデータと材料。後段は選択TSVで選んだ分だけ作る'),
             ('入力', ' ／ '.join(os.path.basename(x) for x in [OPP, USP, BRIEF, PCEP, BDB, STRAT] if x)),
             ('kitの版', open(os.path.join(HERE, '..', '..', 'VERSION')).read().strip()),
-            ('前提', '流入元は分からない。ポップアップは運用側が1テーマ共通かローテーションで決める。分岐は診断の回答・LINE内のクリック・LPで見たパーツ・購入完了')]
+            ('前提', '流入元は分からない。ポップアップは運用側が1テーマ共通かローテーションで決める。分岐は診断の回答・LINE内のクリック・見たページ（URL単位。LP内のパーツは判別できない）・購入完了')]
     with pd.ExcelWriter(OUT, engine='openpyxl') as w:
         pd.DataFrame(info, columns=['項目', '内容']).to_excel(w, '引き継ぎ情報', index=False)
         pd.DataFrame(rows_t).to_excel(w, 'テーマ候補', index=False)
@@ -256,7 +248,7 @@ def build(argv):
         pd.DataFrame(rows_s).to_excel(w, '段階の材料', index=False)
         pd.DataFrame(rows_d).to_excel(w, '診断', index=False)
         pd.DataFrame(BR).to_excel(w, '分岐', index=False)
-        pd.DataFrame(parts).to_excel(w, 'LPパーツ', index=False)
+        pd.DataFrame(pages, columns=['ページID', 'URL', '種類', 'テーマID', 'メモ']).to_excel(w, 'ページ', index=False)
         GP.to_excel(w, '充足判定', index=False)
         REQ.to_excel(w, '事業者への入力依頼', index=False)
         pd.DataFrame(list(RU.items()), columns=['項目', '値']).to_excel(w, 'ルール', index=False)
@@ -278,12 +270,20 @@ def check(argv):
     d = json.load(open(js, encoding='utf-8')); S = read_tsv(sel)
     tids = {t['テーマID'] for t in d['テーマ']}; ng = []
     for _, r in S.iterrows():
-        if r['種類'] in ('テーマ', '段階') and r['ID'].split('-')[0] not in tids: ng.append(f"不明のID {r['ID']}")
-    on = S[(S['種類'] == 'テーマ') & (S['採用'] == '○')]
-    if on.empty: ng.append('採用したテーマがない')
+        if r['種類'] in ('ポップアップ', 'シナリオ', '段階') and r['ID'].split('-')[0] not in tids: ng.append(f"不明のID {r['ID']}")
+    pop = set(S[(S['種類'] == 'ポップアップ') & (S['採用'] == '○')]['ID'])
+    scn = set(S[(S['種類'] == 'シナリオ') & (S['採用'] == '○')]['ID'])
+    if not pop: ng.append('ポップアップのテーマがない')
+    if pop - scn: ng.append('シナリオにないポップアップのテーマ：' + '・'.join(sorted(pop - scn)))
+    q1 = S[(S['種類'] == '設問') & S['ID'].str.startswith('Q1-') & (S['採用'] == '○')]
+    if len(q1) < 2: ng.append(f'Q1の選択肢が2つ未満（{len(q1)}）')
+    st0 = S[(S['種類'] == '段階') & S['ID'].str.endswith('-0') & (S['採用'] != '○')]
+    if len(st0): ng.append('段階0が不採用：' + '・'.join(st0['ID']))
+    bad = S[(S['種類'] == '段階') & (S['採用'] == '×') & ~S['値'].isin(d.get('不採用の対応', [])) & (S['値'] != '材料なし')]
+    if len(bad): ng.append('不採用の対応が不明：' + '・'.join(bad['ID']))
     mode = S[S['種類'] == 'ポップアップの出し方']['値'].tolist()
     if not mode: ng.append('ポップアップの出し方がない')
-    print('採用テーマ', len(on), '／出し方', mode, '／NG', ng or 'なし')
+    print('ポップアップ', len(pop), '／シナリオ', len(scn), '／Q1', len(q1), '／出し方', mode, '／NG', ng or 'なし')
     return 1 if ng else 0
 
 
