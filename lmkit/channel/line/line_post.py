@@ -149,6 +149,17 @@ class Model:
             Q.append((r['設問'], r['選択肢ID'], r['選択肢'], r['タグ'], r.get('メモ', '')))
         return qtext, Q
 
+    def tags_of(self, i): return split_list(i.get('タグ', ''))
+
+    def cond_text(self, i):
+        tg = self.tags_of(i)
+        kan = [x for x in tg if x.startswith('関心:')]; other = [x for x in tg if not x.startswith('関心:')]
+        if kan and other:
+            return '、'.join(kan) + '、または（関心のタグなし かつ ' + '・'.join(other) + '）'
+        return '、'.join(tg)
+
+    def click_tag(self, cid): return (self.cont.get(cid) or {}).get('関心タグ', '')
+
     def ins_stage(self, i, t):
         dflt = {k: int(v) for k, v in (x.split('=') for x in split_list(self.R.get('差し込みの既定の段階', '')))}
         n = int(i['段階']) if i.get('段階') else dflt.get(i['種類'])
@@ -201,7 +212,17 @@ class Model:
                 if self.parts: chk(f"遷移先 {cid} のLPパーツ{c['LPパーツ']}が事業者側DBにある", c['LPパーツ'] in self.parts)
         # 診断の使い道
         used_tags = set()
-        for x in self.ins: used_tags.add(x['タグ'])
+        for x in self.ins: used_tags.update(self.tags_of(x))
+        kan_tags = {c.get('関心タグ') for c in self.cont.values() if c.get('関心タグ')}
+        for k in sorted(kan_tags):
+            chk(f'関心タグ {k} の使い道（差し込み）', k in used_tags, '差し込みのタグにない', '警告')
+        for i in self.ins:
+            for k in [x for x in self.tags_of(i) if x.startswith('関心:')]:
+                for t in self.scen:
+                    n, r = self.ins_stage(i, t)
+                    if r is None: continue
+                    src = [x['本文ID'] for x in self.texts if x['テーマID'] == t and x['段階'].isdigit() and int(x['段階']) < r and self.click_tag(x.get('遷移先')) == k]
+                    if not src: chk(f"差し込み {i['ID']}（{t}）：{k} が付くリンクが段階{r}より前にない", False, '関心のタグでは届かない（重視のタグだけで届く）', '警告')
         for q, o, txt, tag, memo in Q:
             if q in ('Q2', 'Q3', 'Q4'):
                 ok = tag in used_tags or '使わない' in memo
@@ -315,6 +336,13 @@ def build(argv, write=True):
         if q == 'Q1': continue
         use = '、'.join(sorted({f"{i['ID']}（{i['種類']}）" for i in M.ins if i['タグ'] == tag})) or (memo if '使わない' in memo else '（使い道なし）')
         rows.append(({'Q2': 'ペルソナ', 'Q3': '重視', 'Q4': '悩み'}[q], tag, f'診断{q}「{txt}」', use))
+    srcs = {}
+    for x in T + M.ins:
+        k = M.click_tag(x.get('遷移先'))
+        if k: srcs.setdefault(k, []).append(x.get('本文ID') or x.get('ID'))
+    for k in sorted(srcs):
+        use = '、'.join(sorted({i['ID'] for i in M.ins if k in M.tags_of(i)})) or '（使い道なし）'
+        rows.append(('関心', k, 'URLクリック（' + '、'.join(srcs[k]) + '）。最後にクリックしたもので上書き（1つだけ持つ）', use + '。' + M.R.get('差し込みの選び方', '')))
     rows += [('段階', f'段階:{n}', 'ステップ配信の進行', '次の段階の送る条件、今どこまで進んだか') for n in st0]
     rows += [('行動', '行動:診断完了', 'アンケート完了', '診断への誘いを止める、診断の完了率'),
              ('行動', '行動:リンククリック', 'URLクリック測定（ボタン）', 'B01 前倒し・B04 反応なしの判定'),
@@ -348,9 +376,9 @@ def build(argv, write=True):
         if x['入口'] == '診断結果': cond = f'診断Q1の回答＝{t}'
         elif n == 0: cond = f"流入経路 ln_{ENTRY_CODE.get(x['入口'], 'x')}_{t.lower()} で友だち追加した直後"
         else: cond = f"タグ「テーマ:{t}」かつ 段階:{M.prev(t, n)} を配信済み、購入完了なし"
-        rows.append((x['本文ID'], x['段階'], x['入口'], t, x['本文'], len(x['本文'].replace('\n', '')), x['ボタン'], x['遷移先'], M.link(x['遷移先'], t, n), x['目的'], x['根拠'], cond, M.when(n) if n else '友だち追加直後', x['形式'], M.text_check(x['本文'])))
-    sheet('メッセージ', ['メッセージID', '段階', '入口', 'テーマ', '本文（テキスト）', '文字数', 'ボタン', '遷移先ID', 'リンク', '目的', '根拠にしたデータ', '送る条件（KUZEN）', '配信日', '形式', '検査'], rows,
-          [12, 6, 10, 7, 60, 7, 14, 12, 40, 10, 26, 34, 14, 22, 24], colorcol=14)
+        rows.append((x['本文ID'], x['段階'], x['入口'], t, x['本文'], len(x['本文'].replace('\n', '')), x['ボタン'], x['遷移先'], M.link(x['遷移先'], t, n), x['目的'], x['根拠'], cond, M.when(n) if n else '友だち追加直後', x['形式'], M.click_tag(x['遷移先']), M.text_check(x['本文'])))
+    sheet('メッセージ', ['メッセージID', '段階', '入口', 'テーマ', '本文（テキスト）', '文字数', 'ボタン', '遷移先ID', 'リンク', '目的', '根拠にしたデータ', '送る条件（KUZEN）', '配信日', '形式', 'クリックで付くタグ', '検査'], rows,
+          [12, 6, 10, 7, 60, 7, 14, 12, 40, 10, 26, 34, 14, 22, 14, 24], colorcol=15)
     # 差し込み
     rows = []
     for i in M.ins:
@@ -359,8 +387,8 @@ def build(argv, write=True):
             n, r = M.ins_stage(i, t)
             res.append(f'{t}：段階{r}（{t}-{r}）の直後' if r is not None else f'{t}：送らない（段階{n}以降に採用なし）')
         n0 = M.ins_stage(i, sc[0])[0] if sc else ''
-        rows.append((i['ID'], i['種類'], i['タグ'], f"既定 段階{n0}", '／'.join(res), i['本文'], i['ボタン'], i['遷移先'], M.link(i['遷移先'], '{テーマ}', n0 or 0), i.get('メモ', ''), M.text_check(i['本文'])))
-    sheet('差し込み吹き出し', ['ID', '種類', '送る条件（タグ）', '段階', '送るタイミング', '本文', 'ボタン', '遷移先ID', 'リンク', 'メモ', '検査'], rows, [10, 8, 18, 10, 40, 56, 14, 12, 34, 30, 24], colorcol=10)
+        rows.append((i['ID'], i['種類'], M.cond_text(i), f"既定 段階{n0}", '／'.join(res), i['本文'], i['ボタン'], i['遷移先'], M.link(i['遷移先'], '{テーマ}', n0 or 0), i.get('メモ', ''), M.text_check(i['本文'])))
+    sheet('差し込み吹き出し', ['ID', '種類', '送る条件（タグ）', '段階', '送るタイミング', '本文', 'ボタン', '遷移先ID', 'リンク', 'メモ', '検査'], rows, [10, 8, 36, 10, 40, 56, 14, 12, 34, 30, 24], colorcol=10)
     # 遷移先
     users = {}
     for x in T + M.ins:
@@ -371,7 +399,7 @@ def build(argv, write=True):
         if c.get('LPパーツ'):
             p = M.parts.get(c['LPパーツ'], {})
             how += f"（パーツ{c['LPパーツ']}：{p.get('見出し・キャッチ（原文）', '')}）" if p else f"（パーツ{c['LPパーツ']}）"
-        rows.append((cid, c['コンテンツ'], how, M.link(cid, '{テーマ}', '{段階}') if c.get('ページID') else 'LINE内カード', '、'.join(users.get(cid, [])) or '（使っていない）', c.get('補う条件', ''), c['中身'], M.text_check(c['中身'])))
+        rows.append((cid, c['コンテンツ'] + (f"（クリックで {c['関心タグ']}）" if c.get('関心タグ') else ''), how, M.link(cid, '{テーマ}', '{段階}') if c.get('ページID') else 'LINE内カード', '、'.join(users.get(cid, [])) or '（使っていない）', c.get('補う条件', ''), c['中身'], M.text_check(c['中身'])))
     sheet('遷移先コンテンツ', ['ID', 'コンテンツ', '作り方', 'リンク（雛形）', '使うメッセージ', '補う条件', '中身（下書き）', '検査'], rows, [14, 26, 40, 40, 24, 14, 60, 22], colorcol=7)
     # LPとの対応
     rows = []

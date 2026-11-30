@@ -16,7 +16,12 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30h の版（正本）
+## 2026.11.30i の版（正本）
+- LINE・後段に関心のタグを足した（channel/line/line_post.py・conf_template の line_post_content.tsv（列 関心タグ）・line_post_rules.tsv（差し込みの選び方））。リンクをクリックした人に 関心:X を付け（最後のクリックで上書き）、差し込みのタグ「関心:X／重視:X」で関心を重視（診断Q3）より優先する。タグ設計・メッセージ（クリックで付くタグ）・差し込み（送る条件）・遷移先のシートに出す。
+- 検査：関心タグの使い道、関心で届く差し込みの前にそのタグが付くリンクがあるか（ないと警告）。
+- 確認：試行の案件で build（NG0）。関心タグを外した設定で警告が出ること、前の版の設定（関心タグなし）でも動くことを確かめた。
+
+## 2026.11.30h の版
 - LINE・後段を新しく作った：channel/line/line_post.py（build／check）、雛形 conf_template/line_post_*.tsv、仕様 docs/07_line_後段_仕様.md。シート構成は参考事例（KUZENの設計シート）に合わせ、流入元が分かる前提のもの（広告グループ→入口）だけ外した。診断は参考事例の型（Q1 テーマ／Q2 ペルソナ／Q3 重視→段階4の差し込み／Q4 悩み→段階1の差し込み）。前段の Q2（副テーマ）・Q4（選び方）は後段では使わない（警告）。
 - 検査に「分岐が動くか」を入れた：B01・B04の判定より前の段階にボタンがあるか、診断の各選択肢のタグに使い道（差し込み）があるか、差し込みの段階が採用か、遷移先・URL・LPアンカー・UTM、診断の前の利用目的、NG語（共通＋案件）、hPaの測定条件、補整の注記。
 - 確認：試行の案件で build・check（NG0）。わざと壊した設定（段階1・2のボタンを外す、悩みの差し込みを消す、NG語を入れる）で3件ともNGになることを確かめた。line_pre.py は変えていない（前段の出力は前の版と同じ）。
