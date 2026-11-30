@@ -168,6 +168,29 @@ header.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justif
 .banner small{color:var(--ink-2)}
 .flex .ch{background:var(--surface-2);color:var(--ink);border:1px solid var(--rule);border-bottom:none}
 .flex .ch span{display:block;font-size:10.5px;font-weight:500;color:var(--ink-2)}
+.editbar{margin:0 16px 12px;padding:10px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--rule);font-size:13px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.editbar button{font:inherit;font-size:13px;padding:6px 12px;border-radius:6px;border:1px solid var(--rule);background:var(--surface-2);color:var(--ink);cursor:pointer;min-height:36px}
+.editbar button[aria-pressed="true"]{background:var(--focus);border-color:var(--focus);color:#fff;font-weight:700}
+.editbar button:disabled{opacity:.45;cursor:default}
+.editbar button:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.editbar .eb-note{flex-basis:100%;font-size:12px;color:var(--ink-2);line-height:1.6}
+.editbar .eb-st{font-size:12.5px;font-weight:700}
+.editbar details{flex-basis:100%;font-size:12.5px}
+.editbar details summary{cursor:pointer;color:var(--ink-2)}
+.editbar li{margin:2px 0}
+.editbar textarea{width:100%;font:12px/1.5 ui-monospace,monospace;min-height:120px;margin-top:6px}
+.ed{border:1px solid var(--rule);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--surface-2)}
+.ed.changed{border-color:var(--focus)}
+.ed label{display:block}
+.ed-l{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:4px}
+.ed-l small{font-weight:400}
+.ed textarea{display:block;width:100%;font:inherit;font-size:16px;line-height:1.6;padding:6px 8px;border-radius:6px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);resize:vertical}
+.ed textarea:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.ed-m{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12px;color:var(--ink-2);margin-top:4px}
+.ed-n.over{color:var(--warn);font-weight:700}
+.ed-undo{font:inherit;font-size:12px;padding:2px 10px;border-radius:6px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);cursor:pointer;margin-left:auto}
+.ed-old{margin-top:4px;font-size:12px;color:var(--ink-2)}
+.ed-old div{white-space:pre-wrap;margin-top:2px}
 @media (max-width: 980px){
   .layout{grid-template-columns:1fr}
   .panel{position:static;max-height:none}
@@ -188,6 +211,7 @@ header.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justif
 </header>
 <div class="summary" id="summary"></div>
 <div id="banner"></div>
+<div class="editbar" id="editbar"></div>
 <div id="notice"></div>
 <div class="layout">
   <section class="map" aria-label="遷移図">
@@ -204,6 +228,54 @@ header.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justif
 const EMBED = {name:__NAME__, data:__DATA__};
 const EMBED_PREV = {name:__PREVNAME__, data:__PREV__};
 let DATA = EMBED.data, DIFF = {changed:{}, items:[], from:"", to:""};
+const EMBED_XLSX = "__XLSX__";   // 同梱の後段 xlsx（base64）。書き出しはこのファイルのセルだけを書き換える
+let SRC_BYTES = null;            // 今表示している xlsx の中身（Uint8Array）
+let EDITS = {};                  // 編集：キー → {sheet,id,field,old,now}
+let EDIT_MODE = false, CONFLICTS = [], REDRAW = ()=>{};
+/* 編集できる列と、正本（conf）の反映先。line_map.py の EDIT_TARGET と同じ表 */
+const EDITABLE = {
+  "ポップアップ":{id:"ポップアップID", fields:{"見出し（22字以内）":22, "サブ（70字以内）":70, "ボタン":0}},
+  "メッセージ":{id:"メッセージID", fields:{"本文（テキスト）":0, "ボタン":0}},
+  "差し込み吹き出し":{id:"ID", fields:{"本文":0, "ボタン":0}},
+  "遷移先コンテンツ":{id:"ID", fields:{"中身（下書き）":0}}
+};
+const TARGET = {
+  "ポップアップ|見出し（22字以内）":["line_text.tsv","テーマID","ポップアップ見出し","前段"],
+  "ポップアップ|サブ（70字以内）":["line_post_popup.tsv","テーマID","サブ","後段"],
+  "ポップアップ|ボタン":["line_text.tsv","テーマID","ボタン","前段"],
+  "メッセージ|本文（テキスト）":["line_post_text.tsv","本文ID","本文","後段"],
+  "メッセージ|ボタン":["line_post_text.tsv","本文ID","ボタン","後段"],
+  "差し込み吹き出し|本文":["line_post_ins.tsv","ID","本文","後段"],
+  "差し込み吹き出し|ボタン":["line_post_ins.tsv","ID","ボタン","後段"],
+  "遷移先コンテンツ|中身（下書き）":["line_post_content.tsv","ID","中身","後段"]
+};
+const ekey = (s,id,f) => s+"\u0001"+id+"\u0001"+f;
+const rowOf = (s,id) => (DATA[s]||[]).find(r=>String(r[EDITABLE[s].id]??"").trim()===id);
+const isEdited = (s,id) => !!id && Object.values(EDITS).some(e=>e.sheet===s && e.id===id);
+const editsKey = () => "line-journey-map:edits:v1:" + (window.__SRC_NAME||"");
+function saveEdits(){ try{ localStorage.setItem(editsKey(), JSON.stringify(Object.values(EDITS).concat(CONFLICTS))); }catch(_){} }
+function setEdit(s, id, f, value){
+  const row = rowOf(s, id); if(!row) return;
+  const k = ekey(s,id,f), v = String(value).replace(/\r\n/g,"\n");
+  const old = EDITS[k] ? EDITS[k].old : String(row[f] ?? "");
+  if(v === old) delete EDITS[k]; else EDITS[k] = {sheet:s, id, field:f, old, now:v};
+  row[f] = v;
+  if(s==="メッセージ" && f==="本文（テキスト）") row["文字数"] = [...v.replace(/\n/g,"")].length;
+  saveEdits();
+}
+function loadEdits(){
+  EDITS = {}; CONFLICTS = [];
+  let saved = [];
+  try{ saved = JSON.parse(localStorage.getItem(editsKey()) || "[]") || []; }catch(_){ saved = []; }
+  Object.values(saved).forEach(e=>{
+    if(!e || !EDITABLE[e.sheet]) return;
+    const row = rowOf(e.sheet, e.id);
+    const cur = row ? String(row[e.field] ?? "") : null;
+    if(cur === null || (cur.trim() !== String(e.old).trim() && cur.trim() !== String(e.now).trim())){ CONFLICTS.push(e); return; }
+    row[e.field] = e.now; EDITS[ekey(e.sheet,e.id,e.field)] = e;
+    if(e.sheet==="メッセージ" && e.field==="本文（テキスト）") row["文字数"] = [...String(e.now).replace(/\n/g,"")].length;
+  });
+}
 function boot(){
 /* ============ data helpers ============ */
 const S = n => DATA[n] || [];
@@ -512,6 +584,7 @@ function draw(){
     if(n.type==="stage6") clicked = clickables("6", n.ln, n.variant).some(it=>ck(n.ln, it.id));
     const mm = n.msg;
     const upd = mm && (changedOf(mm["メッセージID"]) || changedOf(mm["遷移先ID"]));
+    const edt = (mm && (isEdited("メッセージ", mm["メッセージID"]) || isEdited("遷移先コンテンツ", mm["遷移先ID"]))) || (n.type==="popup" && isEdited("ポップアップ", n.E.pp["ポップアップID"]));
     const fill = `color-mix(in srgb, var(${n.color}) 13%, var(--surface))`;
     const dash = (n.type==="exit"||n.type==="none"||(n.type==="stage6"&&n.variant==="switch")) ? ' stroke-dasharray="5 3"' : "";
     let t = "";
@@ -536,7 +609,7 @@ function draw(){
     s += `<g class="node${isSel?" sel":""}" data-k="${n.key}" tabindex="0" role="button" aria-pressed="${isSel}"${dim} aria-label="${esc((n.ln?n.ln.label+" ":"")+(n.stage!=null?"段階"+n.stage+" ":"")+(n.title||(n.msg?n.msg["メッセージID"]:"")))}">
       <rect class="ring" x="${n.x-4}" y="${n.y-4}" width="${n.w+8}" height="${n.h+8}" rx="10"/>
       <rect class="box" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="7" style="fill:${fill}" stroke="var(${n.color})"${dash}/>
-      <rect x="${n.x}" y="${n.y}" width="5" height="${n.h}" rx="2.5" fill="var(${n.color})"/>${t}${upd?`<text class="t-s" x="${n.x+n.w-8}" y="${n.y+n.h-8}" text-anchor="end" style="fill:var(--warn);font-weight:700">更新</text>`:""}${clicked?`<circle cx="${n.x+n.w-2}" cy="${n.y+2}" r="9" fill="var(--line)"/><path d="M${n.x+n.w-6},${n.y+2} l3,3 l5,-6" stroke="#fff" stroke-width="2" fill="none"/>`:""}</g>`;
+      <rect x="${n.x}" y="${n.y}" width="5" height="${n.h}" rx="2.5" fill="var(${n.color})"/>${t}${upd?`<text class="t-s" x="${n.x+n.w-8}" y="${n.y+n.h-8}" text-anchor="end" style="fill:var(--warn);font-weight:700">更新</text>`:""}${edt?`<text class="t-s" x="${n.x+n.w-(upd?40:8)}" y="${n.y+n.h-8}" text-anchor="end" style="fill:var(--focus);font-weight:700">編集</text>`:""}${clicked?`<circle cx="${n.x+n.w-2}" cy="${n.y+2}" r="9" fill="var(--line)"/><path d="M${n.x+n.w-6},${n.y+2} l3,3 l5,-6" stroke="#fff" stroke-width="2" fill="none"/>`:""}</g>`;
   });
   svg.innerHTML = s;
   svg.querySelectorAll(".node").forEach(el=>{
@@ -565,6 +638,7 @@ function linkBlock(from, btn, destId, url, theme, ln, postback){
     ${d && d["作り方"] ? `<div class="cell-d" style="margin-top:4px;white-space:pre-wrap">作り方：${hl(d["作り方"])}</div>` : ""}
     ${card && d && d["中身（下書き）"] ? `<div class="lc">${hl(d["中身（下書き）"])}</div>` : (d && d["中身（下書き）"] && !card ? `<div class="lc" style="color:var(--ink-2);font-size:12px">${hl(d["中身（下書き）"])}</div>`:"")}
     ${box}
+    ${(card || postback || /LINE内カード/.test(String(url||""))) && d && d["中身（下書き）"] ? editBox("遷移先コンテンツ", d["ID"], "中身（下書き）", "LINE内カードの中身") : ""}
   </div>`;
 }
 function kv(rows){ return `<dl class="kv">${rows.filter(r=>r[1]!==""&&r[1]!=null).map(([a,b])=>`<dt>${esc(a)}</dt><dd>${hl(b)}</dd>`).join("")}</dl>`; }
@@ -572,6 +646,26 @@ function notes(list){ return list.length ? `<h3>メモ・要対応</h3>`+list.ma
 function checkLine(v){ if(!v) return ""; return `<div style="margin-top:8px" class="${v==="OK"?"ok":"ng"}">設計書の検査：${esc(v)}</div>`; }
 function head(kindLabel, color, title, meta){
   return `<div class="p-head"><span class="p-kind" style="background:var(${color})">${esc(kindLabel)}</span><h2 class="p-title">${esc(title)}</h2><div class="p-meta">${esc(meta)}</div></div><div class="p-body">`;
+}
+
+/* ============ 編集欄 ============ */
+const clen = v => [...String(v).replace(/\n/g,"")].length;
+function editBox(sheet, id, field, label){
+  if(!EDIT_MODE || !id) return "";
+  const row = rowOf(sheet, id); if(!row) return "";
+  const lim = EDITABLE[sheet].fields[field] || 0;
+  const e = EDITS[ekey(sheet,id,field)];
+  const v = String(row[field] ?? ""), n = clen(v);
+  const tgt = TARGET[sheet+"|"+field];
+  return `<div class="ed${e?" changed":""}"><label><span class="ed-l">${esc(label||field)}<small>${esc(id)}</small></span>
+    <textarea data-es="${esc(sheet)}" data-ei="${esc(id)}" data-ef="${esc(field)}" rows="${field==="ボタン"||lim===22?1:Math.min(10, Math.max(2, v.split("\n").length+1))}">${esc(v)}</textarea></label>
+    <div class="ed-m"><span class="ed-n${lim&&n>lim?" over":""}">${n}字${lim?`／${lim}字以内`:""}</span>${tgt&&tgt[3]==="前段"?`<span>反映は前段（${esc(tgt[0])}）から</span>`:""}${e?`<button type="button" class="ed-undo" data-undo="${esc(ekey(sheet,id,field))}">元に戻す</button>`:""}</div>
+    ${e?`<details class="ed-old"><summary>元の文</summary><div>${esc(e.old)||"（空欄）"}</div></details>`:""}</div>`;
+}
+function editGroup(title, boxes){ const b = boxes.filter(Boolean).join(""); return b ? `<h3>${esc(title)}</h3>${b}` : ""; }
+function msgEdits(m){
+  if(!EDIT_MODE || !m) return "";
+  return editGroup("文を直す（メッセージ）", [editBox("メッセージ", m["メッセージID"], "本文（テキスト）", "本文"), m["ボタン"] ? editBox("メッセージ", m["メッセージID"], "ボタン", "ボタン") : ""]);
 }
 
 function insertBubbles(stage, ln){
@@ -587,6 +681,7 @@ function insertBubbles(stage, ln){
       return bubble(r["ID"], r["本文"], r["ボタン"], {cond, hold, badge, badgeCls: st==="yes"&&!hold ? "" : "maybe"});
     }).join("") + `</div>`;
     h += show.filter(x=>x.r["遷移先ID"]).map(({r})=>linkBlock(r["ID"], r["ボタン"], r["遷移先ID"], r["リンク"], ln.theme, ln)).join("");
+    if(EDIT_MODE) h += editGroup("文を直す（差し込み）", show.flatMap(({r})=>[editBox("差し込み吹き出し", r["ID"], "本文", "本文"), r["ボタン"] ? editBox("差し込み吹き出し", r["ID"], "ボタン", "ボタン") : ""]));
   } else {
     h += `<div class="note info">今の条件では、この段階の差し込みは届きません。</div>`;
   }
@@ -628,6 +723,7 @@ function renderStage(n){
   h += `<h3>届くメッセージ</h3><div class="chat">${bubble(m["メッセージID"], m["本文（テキスト）"], m["ボタン"], isR?{card:"診断結果"}:{})}`
     + (gd ? `<div class="sys">「${esc(m["ボタン"])}」を押すと返るFlex</div><div class="msg flex"><span class="tagid">${esc(gd["ID"])}</span><div class="card"><div class="ch"><span>Flexメッセージ</span>${esc(flexTitle(gd))}</div><div class="bubble">${hl(gd["中身（下書き）"])}</div></div></div>` : "")
     + `</div>`;
+  h += msgEdits(m);
   if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], ln.theme, ln, pb);
   h += insertBubbles(n.stage, ln);
   h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["配信日",m["配信日"]],["形式",m["形式"]],["クリックで付くタグ",m["クリックで付くタグ"]],["目的",m["目的"]],["根拠",m["根拠にしたデータ"]],["文字数",m["文字数"]]]);
@@ -648,7 +744,8 @@ function renderStage6(n){
   if(sw) h += `<div class="note info" style="margin-top:12px">B04：段階4の配信前までに一度もリンクを押していない人は、段階6だけ ${esc(n.to)}（${esc(themeOf(n.to).short)}）のメッセージに切り替わります。${esc(br("B04")["KUZENでの設定"]||"")}</div>`;
   if(!m){ h += `<div class="note warn">切り替え先のメッセージが見つかりません。</div></div>`; return h; }
   h += `<h3>届くメッセージ</h3><div class="chat">${bubble(m["メッセージID"], m["本文（テキスト）"], m["ボタン"])}</div>`;
-  if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], sw?n.to:ln.theme, null);
+  h += msgEdits(m);
+  if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], sw?n.to:ln.theme, null, isPostback(m));
   h += insertBubbles("6", ln);
   h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["配信日",m["配信日"]],["形式",m["形式"]],["目的",m["目的"]],["根拠",m["根拠にしたデータ"]]]);
   h += checkLine(m["検査"]);
@@ -668,6 +765,7 @@ function renderEntry(n){
   if(!m) return h + `<div class="note warn" style="margin-top:12px">メッセージシートに「段階＝0、入口＝${esc(E.type)}、テーマ＝${esc(E.theme)}」の行がありません。</div></div>`;
   const pb = isPostback(m);
   h += `<h3>届くメッセージ</h3><div class="chat">${n.pos===0?`<div class="sys">友だち追加</div>`:""}${bubble(m["メッセージID"], m["本文（テキスト）"], m["ボタン"])}</div>`;
+  h += msgEdits(m);
   if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], E.theme, null, pb);
   h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["形式",m["形式"]],["目的",m["目的"]],["文字数",m["文字数"]]]) + checkLine(m["検査"]);
   if(n.pos===E.chain.length-1){
@@ -686,7 +784,8 @@ function renderCommon(n){
   if(n.type==="popup"){
     return head("サイト","--web",pp["ポップアップID"],`入口：${pp["入口"]} ／ テーマ：${pp["テーマ"]}`)
       + `<h3>表示されるポップアップ</h3><div class="browser"><div class="bar">${esc(LP_BASE)}</div><div class="page" style="background:rgba(0,0,0,.35)"><div class="popup"><div class="ph">${esc(pp["見出し（22字以内）"])}</div><div class="ps">${esc(pp["サブ（70字以内）"])}</div><span class="pb">${esc(pp["ボタン"])}</span></div></div></div>`
-      + `<h3>設定・条件</h3>` + kv([["見出し",`${pp["字数"]}字（22字以内）`],["友だち追加先",pp["友だち追加先（流入経路）"]],["出し方",pp["出し方"]],["表示条件",pp["表示条件"]]])
+      + (EDIT_MODE ? editGroup("文を直す（ポップアップ）", ["見出し（22字以内）","サブ（70字以内）","ボタン"].map(f=>editBox("ポップアップ", pp["ポップアップID"], f, f.replace(/（.*$/,"")))) : "")
+      + `<h3>設定・条件</h3>` + kv([["見出し",`${clen(pp["見出し（22字以内）"])}字（22字以内）`],["友だち追加先",pp["友だち追加先（流入経路）"]],["出し方",pp["出し方"]],["表示条件",pp["表示条件"]]])
       + notes([{level:"info", text:`KPI：${(KPI.find(k=>k["段階"]==="ポップアップ")||{})["指標"]||""}（${(KPI.find(k=>k["段階"]==="ポップアップ")||{})["計算"]||""}）`}]) + `</div>`;
   }
   if(n.type==="add"){
@@ -724,6 +823,16 @@ function select(key, keepScroll){
   const n = sel;
   panel.innerHTML = n.type==="stage" ? renderStage(n) : n.type==="stage6" ? renderStage6(n) : n.type==="entry" ? renderEntry(n) : renderCommon(n);
   const body = panel.querySelector(".p-body"); if(body) body.scrollTop = keepScroll ? top0 : 0;
+  panel.querySelectorAll("textarea[data-es]").forEach(ta=>{
+    const cnt = ta.closest(".ed").querySelector(".ed-n");
+    const lim = EDITABLE[ta.dataset.es].fields[ta.dataset.ef] || 0;
+    ta.addEventListener("input", ()=>{ const n = clen(ta.value); cnt.textContent = `${n}字${lim?`／${lim}字以内`:""}`; cnt.classList.toggle("over", !!lim && n>lim); });
+    ta.addEventListener("change", ()=>{ setEdit(ta.dataset.es, ta.dataset.ei, ta.dataset.ef, ta.value); later(); });
+  });
+  panel.querySelectorAll("button[data-undo]").forEach(b=>b.addEventListener("click", ()=>{
+    const e = EDITS[b.dataset.undo]; if(!e) return;
+    setEdit(e.sheet, e.id, e.field, e.old); later();
+  }));
   panel.querySelectorAll("input[data-ck]").forEach(inp=>inp.addEventListener("change", ()=>{
     if(inp.checked) STATE.clicks.add(inp.dataset.ck); else STATE.clicks.delete(inp.dataset.ck);
     refresh();
@@ -748,6 +857,18 @@ function renderFilters(){
   el.querySelector("#v-table").onclick = ()=>{ STATE.view="table"; applyView(); };
 }
 function refresh(){ renderFilters(); select(sel ? sel.key : "diag", true); }
+// 編集を反映して描き直す。押した先の欄にフォーカスを戻す
+function later(){
+  setTimeout(()=>{
+    const a = document.activeElement, ds = a && a.dataset && a.dataset.es ? {es:a.dataset.es, ei:a.dataset.ei, ef:a.dataset.ef, ss:a.selectionStart, se:a.selectionEnd} : null;
+    renderSummary(); refresh(); renderEditBar();
+    if(ds){
+      const t = [...panel.querySelectorAll("textarea[data-es]")].find(x=>x.dataset.es===ds.es && x.dataset.ei===ds.ei && x.dataset.ef===ds.ef);
+      if(t){ t.focus({preventScroll:true}); try{ t.setSelectionRange(ds.ss, ds.se); }catch(_){} }
+    }
+  }, 0);
+}
+REDRAW = ()=>{ renderSummary(); refresh(); renderEditBar(); };
 function applyView(){
   document.getElementById("scroller").hidden = STATE.view!=="map";
   document.getElementById("tablewrap").hidden = STATE.view!=="table";
@@ -774,7 +895,7 @@ function renderTable(){
       const day = schedule(l)[r.stage].day;
       const flag = m && m["検査"] && m["検査"]!=="OK" ? `<div class="cell-f">${esc(m["検査"])}</div>` : "";
       h += `<td class="${sel&&sel.key===key?"sel":""}${na?" na":""}" data-k="${key}" tabindex="0">`
-        + (m ? `<div class="cell-id">${esc(m["メッセージID"])}（${day}日目）${clicked?" ✓押した":""}</div><div class="cell-b">${esc(m["ボタン"]||"—")}</div><div class="cell-d">${m["遷移先ID"]?"→ "+esc(m["遷移先ID"])+(isPostback(m)?" Flex":""):""}</div>${(changedOf(m["メッセージID"])||changedOf(m["遷移先ID"]))?`<div class="cell-f">更新</div>`:""}` : `<div class="cell-d">${r.stage==="0"?"診断結果なし":"—"}</div>`)
+        + (m ? `<div class="cell-id">${esc(m["メッセージID"])}（${day}日目）${clicked?" ✓押した":""}</div><div class="cell-b">${esc(m["ボタン"]||"—")}</div><div class="cell-d">${m["遷移先ID"]?"→ "+esc(m["遷移先ID"])+(isPostback(m)?" Flex":""):""}</div>${(changedOf(m["メッセージID"])||changedOf(m["遷移先ID"]))?`<div class="cell-f">更新</div>`:""}${isEdited("メッセージ",m["メッセージID"])?`<div class="cell-f" style="color:var(--focus)">編集</div>`:""}` : `<div class="cell-d">${r.stage==="0"?"診断結果なし":"—"}</div>`)
         + (ins.length ? `<div class="cell-i">＋ ${ins.map(x=>esc(x.r["ID"])+(x.st==="maybe"?"？":"")).join("、")}</div>` : "")
         + flag + `</td>`;
     });
@@ -801,7 +922,7 @@ function renderSummary(){
   document.getElementById("summary").innerHTML = [
     ["ポップアップ", POPUPS.length],["入口の型", new Set(ENTRIES.map(e=>e.type)).size],["レーン", lanes.length+"本"],["終わり方まで", tails+"通り"],
     ["メッセージ", MSG.length],["差し込み", INS.length],["遷移先", DEST.length]
-  ].map(([k,v])=>`<span class="chip"><b>${k}</b>${v}</span>`).join("");
+  ].map(([k,v])=>`<span class="chip"><b>${k}</b>${v}</span>`).join("") + (Object.keys(EDITS).length ? `<span class="chip new"><b>編集</b>${Object.keys(EDITS).length}件</span>` : "");
 }
 function renderNotice(){
   const items = [];
@@ -817,10 +938,143 @@ function start(){
   document.title = (cs?cs+" ":"") + "LINE後段 遷移マップ";
   if(STATE.pp && !POPUPS.some(p=>p["ポップアップID"]===STATE.pp)) STATE.pp = "";
   geo = build();
-  renderLegend(); renderSummary(); renderNotice(); renderFilters(); applyView();
+  renderLegend(); renderSummary(); renderNotice(); renderFilters(); applyView(); renderEditBar();
   sel = null; select("diag");
 }
 start();
+}
+
+/* ============ 編集の書き出し ============ */
+const b64ToBytes = b => { const s = atob(b); const u = new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i] = s.charCodeAt(i); return u; };
+const bytesToB64 = u => { let s = ""; for(let i=0;i<u.length;i+=0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i+0x8000)); return btoa(s); };
+let DL = null;
+(async()=>{ await null; try{ if(window.claude && typeof window.claude.use==="function") DL = await window.claude.use("downloads"); }catch(_){ DL = null; } renderEditBar(); })();
+let EB_MSG = "";
+const escTsv = v => String(v ?? "").replace(/\r\n/g,"\n").replace(/\t/g," ").replace(/\n/g,"\\n");
+function editRows(){
+  const out = [];
+  const add = (e, memo) => {
+    const t = TARGET[e.sheet+"|"+e.field] || ["","","",""];
+    let key = e.id;
+    if(e.sheet==="ポップアップ"){ const r = rowOf(e.sheet, e.id); key = r ? String(r["テーマ"]).split(" ")[0] : ""; }
+    out.push({シート:e.sheet, ID:e.id, 列:e.field, 元の文:e.old, 直した文:e.now, 反映先:t[0], キー:key, 反映先の列:t[2], 工程:t[3], メモ:memo||""});
+  };
+  Object.values(EDITS).forEach(e=>add(e, ""));
+  CONFLICTS.forEach(e=>add(e, "設計シートの今の文が、編集したときの元の文と違う（確認してから反映）"));
+  return out;
+}
+const COLS = ["シート","ID","列","元の文","直した文","反映先","キー","反映先の列","工程","メモ"];
+function editsTsv(){ return [COLS.join("\t")].concat(editRows().map(r=>COLS.map(c=>escTsv(r[c])).join("\t"))).join("\n") + "\n"; }
+function editsCsv(){
+  const q = v => { const x = escTsv(v); return /[",\n]/.test(x) ? `"${x.replace(/"/g,'""')}"` : x; };
+  return "\ufeff" + [COLS.join(",")].concat(editRows().map(r=>COLS.map(c=>q(r[c])).join(","))).join("\r\n") + "\r\n";
+}
+/* ---- xlsx のセルだけを書き換える（書式・ほかのシートはそのまま） ---- */
+const xmlEsc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const xmlUn = s => String(s).replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+const attrOf = (tag, name) => { const m = tag.match(new RegExp("\\s"+name.replace(":","\\:")+'="([^"]*)"')); return m ? xmlUn(m[1]) : ""; };
+const colNum = ref => { const m = ref.match(/^([A-Z]+)/); let n = 0; for(const ch of m[1]) n = n*26 + ch.charCodeAt(0) - 64; return n; };
+function setCellXml(xml, ref, val){
+  const num = typeof val === "number";
+  const make = st => `<c r="${ref}"${st?` s="${st}"`:""}${num?"":` t="inlineStr"`}>${num?`<v>${val}</v>`:`<is><t xml:space="preserve">${xmlEsc(val)}</t></is>`}</c>`;
+  const re = new RegExp(`<c r="${ref}"(?=[\\s/>])([^>]*?)(?:/>|>[\\s\\S]*?</c>)`);
+  const m = xml.match(re);
+  if(m){ const st = (m[1].match(/\ss="(\d+)"/)||[])[1]; return xml.replace(re, ()=>make(st)); }
+  const rn = ref.replace(/^[A-Z]+/,"");
+  const rre = new RegExp(`<row r="${rn}"(?=[\\s>/])[^>]*?(?:/>|>([\\s\\S]*?)</row>)`);
+  const rm = xml.match(rre);
+  if(!rm) return null;
+  const st = (rm[0].match(/^<row[^>]*\ss="(\d+)"/)||[])[1];
+  if(rm[0].endsWith("/>")) return xml.replace(rre, ()=>rm[0].replace(/\s*\/>$/, ">") + make(st) + "</row>");
+  const inner = rm[1]; const cells = [...inner.matchAll(/<c r="([A-Z]+)\d+"/g)];
+  const after = cells.find(c=>colNum(c[1]) > colNum(ref));
+  const pos = after ? after.index : inner.length;
+  const ni = inner.slice(0,pos) + make(st) + inner.slice(pos);
+  return xml.replace(rre, ()=>rm[0].replace(inner, ()=>ni));
+}
+function patchXlsx(bytes, edits){
+  const cfb = XLSX.CFB.read(bytes, {type:"array"});
+  const dec = new TextDecoder("utf-8"), enc = new TextEncoder();
+  const file = p => XLSX.CFB.find(cfb, p) || XLSX.CFB.find(cfb, "/"+p);
+  const wbx = dec.decode(file("xl/workbook.xml").content), rels = dec.decode(file("xl/_rels/workbook.xml.rels").content);
+  const rel = {}; (rels.match(/<Relationship\b[^>]*>/g)||[]).forEach(t=>{ rel[attrOf(t,"Id")] = attrOf(t,"Target"); });
+  const path = {}; (wbx.match(/<sheet\b[^>]*>/g)||[]).forEach(t=>{ const tg = rel[attrOf(t,"r:id")]||""; path[attrOf(t,"name")] = tg.startsWith("/") ? tg.slice(1) : "xl/"+tg.replace(/^\.\//,""); });
+  const wb = XLSX.read(bytes, {type:"array"});
+  const fail = [], bySheet = {};
+  edits.forEach(e=>{ (bySheet[e.sheet] = bySheet[e.sheet] || []).push(e); });
+  Object.entries(bySheet).forEach(([sh, list])=>{
+    const ws = wb.Sheets[sh], fi = path[sh] ? file(path[sh]) : null;
+    if(!ws || !fi){ list.forEach(e=>fail.push(`${e.id} ${e.field}：シート「${sh}」が見つからない`)); return; }
+    const rg = XLSX.utils.decode_range(ws["!ref"]), r0 = rg.s.r;
+    const hv = c => { const x = ws[XLSX.utils.encode_cell({r:r0,c})]; return x ? String(x.v ?? "").trim() : ""; };
+    const colOf = name => { for(let c=rg.s.c;c<=rg.e.c;c++) if(hv(c)===name) return c; return -1; };
+    const idc = colOf(EDITABLE[sh].id);
+    const rowOfId = id => { for(let r=r0+1;r<=rg.e.r;r++){ const x = ws[XLSX.utils.encode_cell({r,c:idc})]; if(x && String(x.v ?? "").trim()===id) return r; } return -1; };
+    let xml = dec.decode(fi.content);
+    list.forEach(e=>{
+      const c = colOf(e.field), r = idc<0 ? -1 : rowOfId(e.id);
+      if(c<0 || r<0){ fail.push(`${e.id} ${e.field}：セルが見つからない`); return; }
+      let nx = setCellXml(xml, XLSX.utils.encode_cell({r,c}), e.now);
+      if(nx===null){ fail.push(`${e.id} ${e.field}：行が見つからない`); return; }
+      xml = nx;
+      if(/^(字数|文字数)$/.test(hv(c+1))){
+        const n = [...String(e.now).replace(/\n/g,"")].length;
+        nx = setCellXml(xml, XLSX.utils.encode_cell({r,c:c+1}), n); if(nx!==null) xml = nx;
+      }
+    });
+    fi.content = enc.encode(xml);
+  });
+  return {bytes: new Uint8Array(XLSX.CFB.write(cfb, {fileType:"zip", type:"array", compression:true})), fail};
+}
+/* ---- 保存（ページの downloads。使えないときは通常のダウンロード） ---- */
+async function saveFile(name, data, mime){
+  if(DL){
+    try{ await DL.save({filename:name, data}); return "保存しました：" + name; }
+    catch(e){ const c = e && e.code; return c==="declined" ? "保存を取り消しました" : c==="rate_limited" ? "保存の確認が開いています。少し待ってから押してください" : "このページでは保存できませんでした（" + (c||"unavailable") + "）。コピーを使ってください"; }
+  }
+  try{
+    const url = URL.createObjectURL(new Blob([data], {type:mime}));
+    const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+    return "ダウンロードしました：" + name + "（始まらないときはコピーを使ってください）";
+  }catch(_){ return "このページでは保存できません。コピーを使ってください"; }
+}
+const stamp = () => { const d = new Date(), z = n => String(n).padStart(2,"0"); return `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}${z(d.getHours())}${z(d.getMinutes())}`; };
+const baseName = () => String(window.__SRC_NAME||"LINE後段").replace(/\.xlsx$/i,"");
+function renderEditBar(){
+  const el = document.getElementById("editbar"); if(!el) return;
+  const n = Object.keys(EDITS).length, nc = CONFLICTS.length;
+  el.innerHTML = `<button type="button" id="eb-mode" aria-pressed="${EDIT_MODE}">${EDIT_MODE?"編集中（押すと閉じる）":"文を編集する"}</button>
+    <span class="eb-st">編集 ${n}件${nc?`・食い違い ${nc}件`:""}</span>
+    <button type="button" id="eb-xlsx" ${n&&SRC_BYTES?"":"disabled"}>直したExcelを書き出す</button>
+    <button type="button" id="eb-csv" ${n+nc?"":"disabled"}>直した行を書き出す（CSV）</button>
+    <button type="button" id="eb-copy" ${n+nc?"":"disabled"}>直した行をコピー</button>
+    <button type="button" id="eb-clear" ${n+nc?"":"disabled"}>編集をすべて戻す</button>
+    ${EB_MSG?`<span class="eb-st" role="status">${esc0(EB_MSG)}</span>`:""}
+    <div class="eb-note">${EDIT_MODE?"ノードを押すと、右のパネルにポップアップ・メッセージ・差し込み・LINE内カードの入力欄が出ます。欄を離れると図に反映し、このブラウザに保存します。":"ポップアップ・メッセージ・差し込み・LINE内カードの文を、ここで直して書き出せます。"}
+      直したExcelは確認・共有用です（検査列とFlexの下書きは古いまま）。正本に入れるときは「直した行」を LINE・後段 の会話に渡してください（line_map.py apply で conf に入れ、build と検査をやり直します）。${SRC_BYTES?"":"<b>読み込んだExcelの元ファイルがないため、Excelは書き出せません。もう一度読み込んでください。</b>"}</div>
+    ${n+nc?`<details><summary>直した行（${n+nc}件）</summary><ul>${editRows().map(r=>`<li><b>${esc0(r.ID)}</b>　${esc0(r.列)}　<small>${esc0(r.反映先)}${r.工程==="前段"?"（前段から作り直し）":""}${r.メモ?"　"+esc0(r.メモ):""}</small></li>`).join("")}</ul></details>`:""}`;
+  el.querySelector("#eb-mode").onclick = ()=>{ EDIT_MODE = !EDIT_MODE; EB_MSG = ""; REDRAW(); };
+  el.querySelector("#eb-xlsx").onclick = async ()=>{
+    if(typeof XLSX === "undefined"){ EB_MSG = "Excelの部品が読み込めていません。ネットワークにつないで開き直してください"; renderEditBar(); return; }
+    try{
+      const r = patchXlsx(SRC_BYTES, Object.values(EDITS));
+      EB_MSG = await saveFile(`${baseName()}_編集${n}件_${stamp()}.xlsx`, r.bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      if(r.fail.length) EB_MSG += "／書けなかったセル：" + r.fail.join("、");
+    }catch(err){ EB_MSG = "Excelを作れませんでした（" + (err.message||err) + "）"; }
+    renderEditBar();
+  };
+  el.querySelector("#eb-csv").onclick = async ()=>{ EB_MSG = await saveFile(`${baseName()}_直した行_${stamp()}.csv`, editsCsv(), "text/csv"); renderEditBar(); };
+  el.querySelector("#eb-copy").onclick = async ()=>{
+    const t = editsTsv();
+    try{ await navigator.clipboard.writeText(t); EB_MSG = "直した行をコピーしました（タブ区切り）"; renderEditBar(); }
+    catch(_){ EB_MSG = "コピーできませんでした。下の欄から選んでコピーしてください"; renderEditBar();
+      const ta = document.createElement("textarea"); ta.readOnly = true; ta.value = t; el.appendChild(ta); ta.select(); }
+  };
+  el.querySelector("#eb-clear").onclick = ()=>{
+    Object.values(EDITS).forEach(e=>{ const row = rowOf(e.sheet, e.id); if(row){ row[e.field] = e.old; if(e.sheet==="メッセージ"&&e.field==="本文（テキスト）") row["文字数"] = [...String(e.old).replace(/\n/g,"")].length; } });
+    EDITS = {}; CONFLICTS = []; saveEdits(); EB_MSG = "編集をすべて戻しました"; REDRAW();
+  };
 }
 
 /* ============ Excelの読み込み ============ */
@@ -836,6 +1090,8 @@ const REQUIRED = {
   "分岐":["分岐ID","きっかけ","動き","この案件での扱い"]
 };
 const STORE_KEY = "line-journey-map:v1";
+let CUR_BASE = EMBED.data;   // 今の表示の元（編集を入れる前）。次に読み込んだExcelとの差分に使う
+const embedBytes = () => { try{ return EMBED_XLSX && EMBED_XLSX.indexOf("__")!==0 ? b64ToBytes(EMBED_XLSX) : null; }catch(_){ return null; } };
 const norm = v => String(v ?? "").replace(/\r\n/g,"\n").trim();
 
 // 絵文字が &#128161; のような数値参照で保存されたExcelでも、絵文字が消えないように直してから読む
@@ -909,9 +1165,10 @@ function showBanner(err){
     <small>変わったノードには「更新」が付き、パネルに前後の内容が出ます。</small></details>`;
 }
 const esc0 = s => String(s ?? "").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function useData(data, name, base, baseName){
-  DATA = data; window.__SRC_NAME = name;
+function useData(data, name, base, baseName, bytes){
+  DATA = JSON.parse(JSON.stringify(data)); window.__SRC_NAME = name; SRC_BYTES = bytes || null; EB_MSG = "";
   DIFF = base ? diffData(base, data, baseName, name) : {changed:{}, items:[], from:"", to:""};
+  loadEdits();
   boot(); showBanner();
   document.getElementById("btn-reset").hidden = (name === EMBED.name);
 }
@@ -921,26 +1178,31 @@ document.getElementById("file").onchange = async e=>{
   if(!f) return;
   if(typeof XLSX === "undefined"){ showBanner("Excelを読むための部品が読み込めませんでした。ネットワークにつないだ状態でページを開き直してください。"); return; }
   try{
-    const wb = XLSX.read(fixAstralRefs(await f.arrayBuffer()), {type:"array"});
+    const buf = new Uint8Array(fixAstralRefs(await f.arrayBuffer()));
+    const wb = XLSX.read(buf, {type:"array"});
     const d = workbookToData(wb);
     const miss = validate(d);
     if(miss.length){ showBanner(`「${esc0(f.name)}」は読み込めませんでした。今の表示はそのままです。<ul>${miss.map(m=>`<li>${esc0(m)}</li>`).join("")}</ul>`); return; }
-    const prev = DATA, prevName = window.__SRC_NAME;
-    useData(d, f.name, prev, prevName);
-    try{ localStorage.setItem(STORE_KEY, JSON.stringify({name:f.name, data:d})); }catch(_){}
+    const prev = CUR_BASE, prevName = window.__SRC_NAME;
+    useData(d, f.name, prev, prevName, buf);
+    CUR_BASE = d;
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify({name:f.name, data:d, bytes:bytesToB64(buf)})); }catch(_){ try{ localStorage.setItem(STORE_KEY, JSON.stringify({name:f.name, data:d})); }catch(__){} }
   }catch(err){
     showBanner(`「${esc0(f.name)}」を開けませんでした（${esc0(err.message||err)}）。.xlsx 形式か確かめてください。今の表示はそのままです。`);
   }
 };
 document.getElementById("btn-reset").onclick = ()=>{
   try{ localStorage.removeItem(STORE_KEY); }catch(_){}
-  useData(EMBED.data, EMBED.name, EMBED_PREV.data, EMBED_PREV.name);
+  CUR_BASE = EMBED.data;
+  useData(EMBED.data, EMBED.name, EMBED_PREV.data, EMBED_PREV.name, embedBytes());
 };
 (function init(){
   let saved = null;
   try{ const s = localStorage.getItem(STORE_KEY); if(s) saved = JSON.parse(s); }catch(_){ saved = null; }
-  if(saved && saved.data && !validate(saved.data).length) useData(saved.data, saved.name, EMBED.data, EMBED.name);
-  else useData(EMBED.data, EMBED.name, EMBED_PREV.data, EMBED_PREV.name);
+  if(saved && saved.data && !validate(saved.data).length){
+    let b = null; try{ if(saved.bytes) b = b64ToBytes(saved.bytes); }catch(_){ b = null; }
+    CUR_BASE = saved.data; useData(saved.data, saved.name, EMBED.data, EMBED.name, b);
+  } else { CUR_BASE = EMBED.data; useData(EMBED.data, EMBED.name, EMBED_PREV.data, EMBED_PREV.name, embedBytes()); }
 })();
 </script>
 </body>

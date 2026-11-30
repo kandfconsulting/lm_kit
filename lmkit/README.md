@@ -11,14 +11,20 @@
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - channel/line/line_post.py（工程07 LINE・後段）：build（KUZENの設計シート LINE後段.xlsx・_要約.md・LINE内カードの Flex 下書き flex/<ID>.json）／check（検査だけ）。入力は前段の .json と選択TSVだけ。手順は channel/line/docs/（前段.md・後段.md・回答.md）。設定の雛形は channel/line/conf_template/line_post_*.tsv。仕様は docs/07_line_後段_仕様.md
-- channel/line/line_map.py（工程07 LINE・遷移マップ）：check／build（後段の設計シート LINE後段.xlsx から遷移マップ HTML。テンプレートは map_template.html。--prev で前の版からの変更を表示）。入力は後段の xlsx だけで、後段とは別の会話で動かす。手順は channel/line/docs/遷移マップ.md。仕様は docs/07_line_遷移マップ_仕様.md
+- channel/line/line_map.py（工程07 LINE・遷移マップ）：check／build（後段の設計シート LINE後段.xlsx から遷移マップ HTML。テンプレートは map_template.html。--prev で前の版からの変更を表示。ページで文を直して、直したExcelと「直した行」CSVを書き出せる）／apply（「直した行」を conf に入れる。LINE・後段 の会話で使う）。入力は後段の xlsx だけで、後段とは別の会話で動かす。手順は channel/line/docs/遷移マップ.md。仕様は docs/07_line_遷移マップ_仕様.md
 - channel/line/line_pre.py（工程07 LINE・前段）：build（LINE前段.xlsx と遷移図のデータ .json）／page（遷移図 HTML。テンプレートは page_template.html）／check（遷移図で書き出した選択TSVの検査）。設定の雛形は channel/line/conf_template（line_rules.tsv・line_text.tsv・lp_pages.tsv）。仕様は docs/07_line_前段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30s の版（正本）
+## 2026.11.30t の版（正本）
+- LINE・遷移マップに「文を編集する」を足した（map_template.html・line_map.py）。ページの右パネルで、ポップアップ（見出し・サブ・ボタン）・メッセージ（本文・ボタン）・差し込み（本文・ボタン）・LINE内カードの中身を直せる。字数（見出し22・サブ70）を出し、欄を離れると図に反映して、そのブラウザに保存する（localStorage、書き出し元のファイル名ごと）。変えたノードに「編集」。
+- 書き出しは2つ：①直したExcel：build で同梱した後段の xlsx（base64）のセルだけを書き換える（書式・ほかのシートはそのまま、文字数・字数の列も直す）。確認・共有用で、検査列と Flex の下書きは古いまま。②直した行（CSV、UTF-8 BOM。コピーはタブ区切り）：シート・ID・列・元の文・直した文・反映先（conf のファイル・キー・列）・工程。保存はページの downloads（公開ページでは declare_capabilities で downloads を宣言する）、使えないときは通常のダウンロード、だめならコピー。
+- line_map.py apply <直した行> <ch/line/conf>：直した行を conf（line_post_text・line_post_ins・line_post_content・line_post_popup、ポップアップの見出し・ボタンは前段の line_text）に入れる。conf の今の文が「元の文」と違う行は入れない（--force）。--dry-run あり。遷移マップの会話では使わず、LINE・後段 の会話で使い、後段の build（前段の行があれば前段の build から）をやり直す。
+- 確認：試行の案件の後段 20261130j で、jsdom で5か所（本文・ボタン・カードの中身・ポップアップのサブ・差し込み）を直して書き出し、openpyxl で元の xlsx と比べて値の違いは7セル（5か所＋文字数・字数）だけ、書式の違い0、絵文字・& < > も保たれた。apply を conf の写しに入れて5件が入り、もう一度入れると0件。食い違いの行は入らない（終了コード1）。編集しないときの図・パネルは 2026.11.30s と同じ（埋め込むデータは同じ）。ヘッドレスのブラウザ（Chrome）でスクリプトのエラー0・横はみ出しなし（1280px・390px、編集中も）。
+
+## 2026.11.30s の版
 - LINE・遷移マップを足した（新しい工程。後段とは別の会話）。channel/line/line_map.py（check／build）と map_template.html：後段の設計シート（LINE後段_*.xlsx）だけを読み、来訪→ポップアップ→友だち追加→診断→段階0〜6→購入の全パターンをサンキー図風の1枚のHTMLにする。ノードを押すと本文・差し込み・リンク先・タグ・分岐が見え、診断の回答や押したリンクで届く内容が変わる。--prev で前の版の後段と比べ、変わったノードに「更新」。ページで別の版のExcelも読める（SheetJS 0.18.5）。手順 channel/line/docs/遷移マップ.md、仕様 docs/07_line_遷移マップ_仕様.md（図のルール1〜8）。既存のスクリプト（line_pre.py・line_post.py）は変えていない。
 - 確認：試行の案件の後段 20261130i から作った図が、案件で手作りした図と同じ（違いは前の版の埋め込みだけ）。後段 20261130j（--prev 20261130i）は手作りのスクリプトの出力とバイト一致。ヘッドレスのブラウザでスクリプトのエラー0・横はみ出しなし（1280px・390px）。前段の xlsx を渡すと check がNG（足りないシートを列挙）で止まる。
 
