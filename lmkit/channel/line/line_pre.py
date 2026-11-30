@@ -51,6 +51,7 @@ def build(argv):
     for x in sp(RU['分岐']):
         i, k, a = x.split('=', 2); BR.append({'分岐ID': i, 'きっかけ': k, '動き': a})
     MODES = sp(RU['ポップアップの出し方'])
+    LACK_ACT = {k[3:]: sp(v) for k, v in RU.items() if k.startswith('対応_')}
     LT = read_tsv(os.path.join(CONF, 'line_text.tsv'))
     LT = LT.set_index('テーマID') if len(LT) else pd.DataFrame()
     LPG = read_tsv(os.path.join(CONF, 'lp_pages.tsv'))
@@ -152,7 +153,7 @@ def build(argv):
                     note = '／'.join(x for x in [note, s(o['表現の注意'])] if x)
                     for _, c in CL[CL['施策機会ID'] == o['施策機会ID']].iterrows():
                         lp = s(c['LP対応'])
-                        cs.append({'条件ID': s(c['条件ID']), '条件': s(c['条件']), '比較の区分': s(c['比較の区分']), '自社': s(c['自社']),
+                        cs.append({'条件ID': s(c['条件ID']), '条件': s(c['条件']), '種類': s(c['種類']), '比較の区分': s(c['比較の区分']), '自社': s(c['自社']),
                                    'リンク先': '今のLP' if lp in LP_NOW else '新規（LINE内のカード）' if lp in LP_NEW else lp or '－'})
                 if oo.empty and n != 2:
                     state = '材料なし'
@@ -167,6 +168,29 @@ def build(argv):
                               'ニーズ': rel(sz, maxsc) if sz else None})
         themes.append(th)
     themes.sort(key=lambda t: -t['規模'])
+
+    # 不足（条件ごと。遷移図で採用した段階に出るものだけを画面で出す）
+    lack = {}
+    def add_lack(i, kind, txt, where, extra=''):
+        x = lack.setdefault(i, {'ID': i, '種類': kind, '内容': txt, '補足': extra, '出現': [], '選択肢': LACK_ACT.get(kind, [])})
+        if where and where not in x['出現']: x['出現'].append(where)
+    for t in themes:
+        for st in t['段階']:
+            if st['状態'] == '材料なし': continue
+            w = f"{t['テーマID']}-{st['段階']}"
+            for c in st['条件']:
+                if c['比較の区分'] == '自社が不明':
+                    add_lack(c['条件ID'], '自社の情報が不明', c['条件'], w, f"自社 {c['自社']}")
+                elif c['比較の区分'] == '弱み' and c['種類'] in ('オファー', '価格'):
+                    add_lack(c['条件ID'], 'オファー・価格が弱み', c['条件'], w, f"自社 {c['自社']}")
+                elif c['リンク先'].startswith('新規'):
+                    add_lack(c['条件ID'], 'ページ・コンテンツがない', c['条件'], w, f"自社 {c['自社']}・{c['比較の区分']}")
+    for pg in pages:
+        if not pg['URL'].startswith('http'):
+            add_lack(pg['ページID'], 'URLが未確定', f"{pg['種類']}のURL（{pg['メモ']}）", '', '分岐：' + '・'.join(b['分岐ID'] for b in BR if pg['種類'] in b['きっかけ']))
+    lack = list(lack.values())
+    for x in lack:
+        if not x['選択肢']: warn.append(f"line_rules.tsv に 対応_{x['種類']} がない")
 
     # 診断
     q1 = [{'ID': t['テーマID'], '文': t['Q1の選択肢']} for t in themes]
@@ -213,7 +237,7 @@ def build(argv):
     for w in warn: chk.append(('警告', w, '注意'))
 
     data = {'案件': os.path.splitext(os.path.basename(OUT))[0], 'ニーズの基準': f"最大のテーマ規模（{int(maxsc):,}）＝100",
-            '入口': ENTRIES, 'ポップアップの出し方': MODES, '段階': STAGES, '分岐': BR, '診断': diag,
+            '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '段階': STAGES, '分岐': BR, '診断': diag,
             'テーマ': themes, 'ページ': pages, '不採用の対応': SKIP_ACT, '購入系のページ': BUY_PG, '充足判定': GP.to_dict('records'), '警告': warn}
     with open(os.path.splitext(OUT)[0] + '.json', 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
@@ -235,6 +259,7 @@ def build(argv):
             ('状態', '材料あり／共通で受ける（共通テーマのO3・O4を使う）／材料なし'),
             ('リンク先', '今のLP（LP対応が受けられる）／新規（LINE内のカード）'),
             ('ポップアップとシナリオ', 'ポップアップのテーマ＝クリエイティブを作るテーマ。シナリオのテーマ＝診断Q1・Q2の選択肢になり、段階0〜6を送るテーマ。1対1ではない。ポップアップのテーマはシナリオに含める（診断に答えない人はポップアップのテーマのシナリオへ）'),
+            ('不足', '採用したシナリオ・段階で、ページ・コンテンツがない条件／自社の情報が不明な条件／オファー・価格が弱みの条件／未確定のURL／友だち限定特典の中身。対応（既定は先頭）とメモを選択TSVで後段に渡す'),
             ('不採用の段階', '送らない。対応（既定：次の段階へ進む）とメモを選択TSVで後段に渡す。残りの段階は友だち追加からの日数のまま。段階0は不採用にできない'),
             ('選択TSV', '遷移図で書き出す。列：種類・ID・採用・値・メモ。後段はこれだけを読む')]
     info = [('ファイルの種類', 'LINE・前段（工程07）。遷移図のデータと材料。後段は選択TSVで選んだ分だけ作る'),
@@ -251,6 +276,7 @@ def build(argv):
         pd.DataFrame(pages, columns=['ページID', 'URL', '種類', 'テーマID', 'メモ']).to_excel(w, 'ページ', index=False)
         GP.to_excel(w, '充足判定', index=False)
         REQ.to_excel(w, '事業者への入力依頼', index=False)
+        pd.DataFrame([{**{k: x[k] for k in ['ID', '種類', '内容', '補足']}, '出現（テーマ-段階）': '・'.join(x['出現']), '既定の対応': (x['選択肢'] or [''])[0], '対応の選択肢': '／'.join(x['選択肢'])} for x in lack]).to_excel(w, '不足_対応', index=False)
         pd.DataFrame(list(RU.items()), columns=['項目', '値']).to_excel(w, 'ルール', index=False)
         pd.DataFrame(defs, columns=['項目', '内容']).to_excel(w, '定義', index=False)
         pd.DataFrame(chk, columns=['検査', '結果', '判定']).to_excel(w, '検査', index=False)
@@ -282,8 +308,11 @@ def check(argv):
     bad = S[(S['種類'] == '段階') & (S['採用'] == '×') & ~S['値'].isin(d.get('不採用の対応', [])) & (S['値'] != '材料なし')]
     if len(bad): ng.append('不採用の対応が不明：' + '・'.join(bad['ID']))
     mode = S[S['種類'] == 'ポップアップの出し方']['値'].tolist()
-    if not mode: ng.append('ポップアップの出し方がない')
-    print('ポップアップ', len(pop), '／シナリオ', len(scn), '／Q1', len(q1), '／出し方', mode, '／NG', ng or 'なし')
+    lk = {x['ID']: x for x in d.get('不足', [])}
+    for _, r in S[S['種類'] == '不足'].iterrows():
+        ch = lk[r['ID']]['選択肢'] if r['ID'] in lk else d.get('不足の対応', {}).get('特典の内容', [])
+        if r['値'] not in ch: ng.append(f"不足の対応が不明：{r['ID']}（{r['値']}）")
+    print('不足', int((S['種類'] == '不足').sum()), '／ポップアップ', len(pop), '／シナリオ', len(scn), '／Q1', len(q1), '／出し方', mode, '／NG', ng or 'なし')
     return 1 if ng else 0
 
 
