@@ -177,6 +177,7 @@ function problems(){
   if (!scns().length) P.push('シナリオのテーマを選んでください。');
   scns().forEach(t => { const id = t['テーマID']; SLOTS.forEach(x => { if (S.slot[x['種類']] && S.slot[x['種類']].on && slotAt(id, x['種類']) == null) P.push(`「${t['テーマ名']}」：差し込み「${x['種類']}」の入り先の段階がありません（段階${S.slot[x['種類']].st}以降が不採用）。`); });
     const q3 = D['診断'].find(q => qk(q) === 'Q3'); if (q3) { const {r4, got} = reach(id); const miss = qon(q3).filter(o => !got.includes(o['タグ名'])).map(o => o['タグ名']); if (r4 != null && miss.length) P.push(`「${t['テーマ名']}」：段階${r4}より前のクリックで付かない重視（${miss.join('・')}）は、診断の答えだけで届きます。`); } });
+  const U = unsetLinks(); if (U.length) P.push(`リンク先が未設定のカード（${U.length}枚）：${U.join('・')}。採用した段階はメッセージごとにリンク先が要ります（カードを押して右の欄、または 4b で選ぶ）。`);
   const Z = zeros(); if (Z.length) P.push(`使える条件が0件のカード（${Z.length}枚）：${Z.join('・')}。不採用にするか、5．足りない情報で条件の対応を見直してください。`);
   return P;
 }
@@ -211,7 +212,7 @@ function flow(){
       const head = none ? '材料なし' : !on ? '不採用：' + S.act[k] : s['状態'] === '材料あり' ? (s['材料元'].split('／').filter(x => /-O/.test(x)).join('・') || s['材料元'].split('／')[0]) : s['状態'];
       const dr = on && !none && s['条件'].some(c => dropped(c['条件ID'])), zr = zero(id, s);
       h += `<button class="node ${none ? 'none' : on ? 'pick' : 'skip'} ${shared ? 'shared' : ''} ${dr ? 'drop' : ''} ${zr ? 'zero' : ''} ${cur === k ? 'sel' : ''}" data-n="${esc(k)}" aria-pressed="${on}">
-        <span class="k">${esc(head)}</span>${on || none ? `<span class="m">ニーズ ${nd(s['ニーズ'])}</span>${zr ? '<span class="zl">使える条件0件</span>' : ''}${s['条件'].length ? `<span class="cl">条件と合致度</span>` + s['条件'].map(c => `<span class="cr k-${esc(c['比較の区分'])} ${dropped(c['条件ID']) ? 'x' : ''}" title="${esc(c['条件'])}">${esc(c['種類'] || '条件')}｜${esc(c['比較の区分'])}</span>`).join('') : ''}` : `<span class="m">${esc(S.memo[k] ? 'メモあり' : '')}</span>`}</button>`; });
+        <span class="k">${esc(head)}</span>${on || none ? `<span class="m">ニーズ ${nd(s['ニーズ'])}</span>${zr ? '<span class="zl">使える条件0件</span>' : ''}${on && !none && !S.link[k] ? '<span class="zl">リンク先未設定</span>' : ''}${s['条件'].length ? `<span class="cl">条件と合致度</span>` + s['条件'].map(c => `<span class="cr k-${esc(c['比較の区分'])} ${dropped(c['条件ID']) ? 'x' : ''}" title="${esc(c['条件'])}">${esc(c['種類'] || '条件')}｜${esc(c['比較の区分'])}</span>`).join('') : ''}` : `<span class="m">${esc(S.memo[k] ? 'メモあり' : '')}</span>`}</button>`; });
     h += '<div class="cv">購入</div>';
   });
   if (!ts.length) h += '<div style="grid-column:1/-1" class="small">シナリオのテーマを選んでください。</div>';
@@ -262,6 +263,7 @@ function br(){
 }
 function dropped(id){ const x = (D['不足'] || []).find(y => y['ID'] === id); if (!x) return false; return (S.lack[id] || x['選択肢'][0]) === DROP; }
 function zero(id, s){ return ZST.includes(s['段階']) && s['状態'] !== '材料なし' && live(id, s['段階']) && !s['条件'].some(c => !dropped(c['条件ID'])); }
+function unsetLinks(){ const U = []; scns().forEach(t => t['段階'].forEach(s => { const k = t['テーマID'] + '-' + s['段階']; if (s['状態'] !== '材料なし' && live(t['テーマID'], s['段階']) && !S.link[k]) U.push(k); })); return U; }
 function zeros(){ const Z = []; scns().forEach(t => t['段階'].forEach(s => { if (zero(t['テーマID'], s)) Z.push(t['テーマID'] + '-' + s['段階']); })); return Z; }
 function lacks(){
   const L = [];

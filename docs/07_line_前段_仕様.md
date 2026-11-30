@@ -124,6 +124,7 @@ python3 -I lmkit/channel/line/line_pre.py page ch/line/LINE前段_<案件>_<日�
 python3 -I lmkit/channel/line/line_pre.py check ch/line/LINE前段_<案件>_<日付>.json ch/line/conf/選択_<日付>.tsv
 ```
 - 遷移図の既定（推奨）：ポップアップ＝ニーズの大きい照合済みテーマ上位2つをローテーション、シナリオ＝上位6つ、材料のある段階はすべて採用、分岐・診断の選択肢・差し込みの枠はすべて採用（段階は既定）、遷移先は line_links.tsv の推奨。
+- 遷移先（2026.11.30n）：メッセージ1本ごとにリンク先を1つ付ける。採用した段階（材料なしを除く）でリンク先が未設定なら、カードに「リンク先未設定」、上部の警告に出し、check はNG（遷移先が未設定）。line_links.tsv は照合済みの全テーマ・材料のある全段階に推奨を書く。
 - strategy/add の台帳（types.tsv）の 使う施策 に LINE がないと、追加データの offer・price・wording を読まない（警告）。
 
 ## lm-cases での置き場所

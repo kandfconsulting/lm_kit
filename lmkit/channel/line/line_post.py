@@ -72,6 +72,14 @@ class Model:
         self.pop = [r for r in by('ポップアップ') if r['採用'] == '○']
         self.scen = [r['ID'] for r in by('シナリオ') if r['採用'] == '○']
         self.stage_sel = {r['ID']: r for r in by('段階')}
+        # 不採用の段階の対応（前段の 不採用の対応）：シナリオを止める＝その段階で止まる（以降は送らない）／共通テーマの材料で送る＝送る（本文は共通テーマの材料で書く）
+        self.stop_at, self.common_at = {}, set()
+        for r in by('段階'):
+            if r['採用'] == '○' or '-' not in r['ID']: continue
+            th, n = r['ID'].rsplit('-', 1)
+            if not n.isdigit(): continue
+            if r['値'] == 'シナリオを止める': self.stop_at[th] = min(self.stop_at.get(th, 7), int(n))
+            elif r['値'] == '共通テーマの材料で送る': self.common_at.add((th, int(n)))
         self.q_sel = by('設問')
         self.br_sel = {r['ID']: r for r in by('分岐')}
         self.pop_mode = (by('ポップアップの出し方') or [{'値': ''}])[0]['値']
@@ -113,8 +121,10 @@ class Model:
         cur = x.get('遷移先', '')
         if x['入口'] not in ('全入口', '診断結果'): return cur      # 入口の段階0（診断・Q&Aを渡す）は本文のまま
         r = self.link_sel.get(f'{t}-{n}')
-        if not r or r['採用'] != '○':
-            if cur: self.notes.append((f"{x['本文ID']} の遷移先", '警告', f'選択TSVに 遷移先 {t}-{n} がない（本文の {cur} を使う）'))
+        if not r or r['採用'] != '○' or not r['値']:
+            if n.isdigit() and self.adopted(t, int(n)) and (t, int(n)) not in self.common_at:
+                self.notes.append((f"{x['本文ID']} の遷移先", 'NG', f'選択TSVに 遷移先 {t}-{n} がない（メッセージごとにリンク先が要る。前段の遷移図で選ぶ）'))
+            elif cur: self.notes.append((f"{x['本文ID']} の遷移先", '警告', f'選択TSVに 遷移先 {t}-{n} がない（本文の {cur} を使う）'))
             return cur
         v = r['値']
         if v.startswith('パーツ'): new = f'LP-{v[3:]}'
@@ -129,12 +139,14 @@ class Model:
 
     # ---------- 段階
     def adopted(self, t, n):
+        if n >= self.stop_at.get(t, 7): return False
+        if (t, n) in self.common_at: return True
         r = self.stage_sel.get(f'{t}-{n}'); return bool(r) and r['採用'] == '○'
 
     def stages(self, t): return [n for n in range(7) if self.adopted(t, n)]
 
     def resolve(self, t, n):
-        for m in range(n, 7):
+        for m in range(n, min(7, self.stop_at.get(t, 7))):
             if self.adopted(t, m): return m
         return None
 
@@ -278,6 +290,25 @@ class Model:
                 if n == 0: continue
                 chk(f'{t} 段階{n} のメッセージ', any(x['テーマID'] == t and x['段階'] == str(n) for x in self.texts))
             chk(f'{t} 診断結果のカード', any(x['テーマID'] == t and x['入口'] == '診断結果' for x in self.texts))
+            if t in self.stop_at:
+                chk(f'{t} 段階{self.stop_at[t]}でシナリオを止める（前段の対応）', True, f'段階{self.stop_at[t]}以降は送らない・分岐の行き先もなし', '参考')
+        for t, n in sorted(self.common_at):
+            if t in self.scen and self.adopted(t, n):
+                chk(f'{t} 段階{n}：共通テーマの材料で送る（前段の対応）', True, 'その段階のメッセージは共通テーマ（S01など）の材料で書く', '参考')
+        drop = {g['ID'] for g in self.by('不足') if g['値'] == 'この条件は使わない'}
+        supp_all = {k for c in self.cont.values() for k in split_list(c.get('補う条件', '').replace('、', '／'))}
+        for g in self.by('不足'):
+            if g['値'].startswith('新しく作る') and g['ID'] not in supp_all:
+                chk(f"不足 {g['ID']}：{g['値']}", False, 'line_post_content に、この条件を 補う条件 に持つコンテンツがない', 'NG')
+            elif g['値'] == '既存のページで代用' and g['ID'] not in supp_all:
+                chk(f"不足 {g['ID']}：既存のページで代用", False, 'どのページで代用するかを line_post_content の 補う条件 に書く', '警告')
+        for cid, c in self.cont.items():
+            hit = [k for k in split_list(c.get('補う条件', '').replace('、', '／')) if k in drop]
+            used_c = any(x.get('遷移先') == cid for x in self.texts + self.ins)
+            if hit and used_c: chk(f'{cid} が「使わない」と選んだ条件を補っている', False, '・'.join(hit) + '（前段の足りない情報で 使わない。補うなら前段で対応を変える）', 'NG')
+        for x in self.texts + self.ins:
+            hit = [k for k in drop if k in (x.get('メモ', '') + x.get('根拠', ''))]
+            if hit: chk(f"{x.get('本文ID') or x.get('ID')} が「使わない」と選んだ条件を使っている", False, '・'.join(hit), 'NG')
         for r in self.pop:
             chk(f"{r['ID']} 入口（{r['値']}）の段階0", any(x['テーマID'] == r['ID'] and x['段階'] == '0' and x['入口'] == r['値'] for x in self.texts))
         # クリックで判定する分岐
@@ -461,14 +492,22 @@ def build(argv, write=True):
     sheet('診断アンケート', ['設問', '選択肢（ボタン）', '付けるタグ', 'メモ'], rows, [36, 40, 26, 40])
     # シナリオ骨格
     rows = []
+    def how(t, n):
+        r = M.stage_sel.get(f'{t}-{n}', {})
+        if n >= M.stop_at.get(t, 7) and r.get('採用') == '○': return '送らない（手前の段階でシナリオを止めた）'
+        return r.get('値') or '次の段階へ進む'
     for n in range(7):
-        s = M.STG[n]; a = n in st0
-        cond = '友だち追加直後' if n == 0 else (f"段階{M.prev(sc[0], n)}の配信後、日数" + ('、またはリンククリック（B01）' if n < 6 else '') if a else '')
-        if a and M.resolve(sc[0], 5) == n: cond += '、または購入ページ閲覧（B02）'
-        rows.append((n, s['目的'], s['タイミング'] if a else '（送らない）', '配信' if a else '次の段階へ進む', cond, '購入完了、ブロック' if a else ''))
+        s = M.STG[n]; on_t = [t for t in sc if M.adopted(t, n)]; off_t = [t for t in sc if t not in on_t]; a = bool(on_t)
+        ref = on_t[0] if on_t else (sc[0] if sc else '')
+        cond = '友だち追加直後' if n == 0 else (f"段階{M.prev(ref, n)}の配信後、日数" + ('、またはリンククリック（B01）' if n < 6 else '') if a else '')
+        if a and any(M.resolve(t, 5) == n for t in on_t): cond += '、または購入ページ閲覧（B02）'
+        if not off_t: kind = '配信'
+        elif not on_t: kind = '・'.join(dict.fromkeys(how(t, n) for t in off_t)) if len({how(t, n) for t in off_t}) == 1 else '／'.join(f'{t}：{how(t, n)}' for t in off_t)
+        else: kind = '配信：' + '・'.join(on_t) + '／' + '／'.join(f'{t}：{how(t, n)}' for t in off_t)
+        rows.append((n, s['目的'], s['タイミング'] if a else '（送らない）', kind, cond, '購入完了、ブロック' if a else ''))
     ws = sheet('シナリオ骨格', ['段階', '目的', 'タイミング', '扱い', '進む条件', '止める条件'], rows, [6, 12, 26, 14, 50, 20])
     for row in ws.iter_rows(min_row=2):
-        if row[3].value != '配信':
+        if not str(row[3].value).startswith('配信'):
             for c in row: c.fill = GRAY
     # メッセージ
     rows = []
@@ -538,7 +577,7 @@ def build(argv, write=True):
             w = next((p for p in M.pages.values() if p['種類'] == '購入ページ'), {})
             d = {t: M.resolve(t, 5) for t in sc}
             kz = f"KUZENタグ（{w.get('ページID', '')}）→ 行動:購入ページ閲覧 → ステップを移動"
-            res = '行き先：' + '・'.join(f'{t}→段階{v}' for t, v in d.items()) + ('。URL未確定のあいだは設定しない' if '要確認' in w.get('URL', '要確認') else '')
+            res = '行き先：' + '・'.join(f'{t}→段階{v}' if v is not None else f'{t}→なし（シナリオを止めた）' for t, v in d.items()) + ('。URL未確定のあいだは設定しない' if '要確認' in w.get('URL', '要確認') else '')
         if bid == 'B03':
             th = [p['ページID'] for p in M.pages.values() if p.get('テーマID')]
             kz, res = 'KUZENタグ（テーマの付いたページ）→ 段階6の切り替え先のタグ（切替:テーマ）を付ける', ('対象：' + '・'.join(th)) if th else 'テーマの付いたページがない → 今は動かない'
@@ -577,6 +616,13 @@ def build(argv, write=True):
     for c in wn: rows.append(('警告', c[0], c[2]))
     for g in M.by('不足'):
         if g['値'] == '事業者に確認': rows.append(('事業者に確認', g['ID'], g['メモ']))
+        elif g['メモ'] and '｜' in g['メモ']: rows.append((f"不足（{g['値']}）", g['ID'], g['メモ'].split('｜', 1)[1]))
+    for r in M.by('段階'):
+        if r['ID'].split('-')[0] not in sc: continue
+        if r['採用'] != '○' and r['値'] != '材料なし':
+            rows.append(('送らない段階', r['ID'], f"対応：{r['値']}" + (f"／申し送り：{r['メモ']}" if r['メモ'] and r['メモ'] not in [s_['目的'] for s_ in M.STG.values()] else '')))
+        elif '使える条件0件' in r.get('メモ', ''):
+            rows.append(('使える条件0件', r['ID'], '前段で条件をすべて「使わない」にした段階。本文は条件に触れず、ブリーフの材料で書くか、前段で不採用にする'))
     sheet('確認事項', ['区分', '対象', '内容'], rows, [12, 30, 80])
     # 選択
     head = list(M.sel[0].keys()) if M.sel else []

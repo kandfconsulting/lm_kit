@@ -469,8 +469,12 @@ def check(argv):
         elif r['採用'] == '○' and not (r['値'].isdigit() and 0 <= int(r['値']) <= 6): ng.append(f"差し込みの段階が不明：{r['ID']}（{r['値']}）")
     pn = {p_['番号'] for p_ in d.get('LPのパーツ', [])}; kinds_v = set(d.get('遷移先の種類', []))
     lk_ = S[S['種類'] == '遷移先']
+    lkv = {r['ID']: r['値'] for _, r in lk_.iterrows() if r['採用'] == '○'}
+    unset = [r['ID'] for _, r in S[(S['種類'] == '段階') & (S['採用'] == '○')].iterrows() if r['値'] != '材料なし' and r['ID'].split('-')[0] in scn and not lkv.get(r['ID'])]
+    if unset: ng.append('遷移先が未設定（採用した段階はメッセージごとにリンク先が要る）：' + '・'.join(unset))
     for _, r in lk_.iterrows():
         v = r['値']
+        if not v: continue
         if not (v in kinds_v or (v.startswith('パーツ') and v[3:] in pn)): ng.append(f"遷移先が不明：{r['ID']}（{v}）")
         if r['ID'].split('-')[0] not in scn: ng.append(f"採用していないシナリオの遷移先：{r['ID']}")
     # 段階4（重視）の前に付けられる関心（参考）
