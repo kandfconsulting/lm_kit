@@ -16,7 +16,11 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30i の版（正本）
+## 2026.11.30j の版（正本）
+- LINE・後段：差し込みのタグに 非:（そのタグがない人）を書けるようにし、種類 結果（悩み）・結果（重視）・誘い の既定の段階を雛形に足した（結果＝0、誘い＝1）。差し込みのボタンで付く関心のタグも「その段階より前のリンク」として数える。差し込みシートの段階に 指定／既定 を出す。
+- 確認：試行の案件で build（NG0、関心の警告が0になる）。前の版の設定（i）でも動くことを確かめた。
+
+## 2026.11.30i の版
 - LINE・後段に関心のタグを足した（channel/line/line_post.py・conf_template の line_post_content.tsv（列 関心タグ）・line_post_rules.tsv（差し込みの選び方））。リンクをクリックした人に 関心:X を付け（最後のクリックで上書き）、差し込みのタグ「関心:X／重視:X」で関心を重視（診断Q3）より優先する。タグ設計・メッセージ（クリックで付くタグ）・差し込み（送る条件）・遷移先のシートに出す。
 - 検査：関心タグの使い道、関心で届く差し込みの前にそのタグが付くリンクがあるか（ないと警告）。
 - 確認：試行の案件で build（NG0）。関心タグを外した設定で警告が出ること、前の版の設定（関心タグなし）でも動くことを確かめた。

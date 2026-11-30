@@ -153,10 +153,14 @@ class Model:
 
     def cond_text(self, i):
         tg = self.tags_of(i)
-        kan = [x for x in tg if x.startswith('関心:')]; other = [x for x in tg if not x.startswith('関心:')]
-        if kan and other:
-            return '、'.join(kan) + '、または（関心のタグなし かつ ' + '・'.join(other) + '）'
-        return '、'.join(tg)
+        kan = [x for x in tg if x.startswith('関心:')]
+        neg = [x[2:] for x in tg if x.startswith('非:')]
+        other = [x for x in tg if not x.startswith(('関心:', '非:'))]
+        base = '、'.join(other)
+        if neg: base = (base + ' かつ ' if base else '') + '・'.join(f'{n} なし' for n in neg)
+        if kan:
+            return '、'.join(kan) + (f'、または（関心のタグなし かつ {base}）' if base else '')
+        return base
 
     def click_tag(self, cid): return (self.cont.get(cid) or {}).get('関心タグ', '')
 
@@ -222,6 +226,7 @@ class Model:
                     n, r = self.ins_stage(i, t)
                     if r is None: continue
                     src = [x['本文ID'] for x in self.texts if x['テーマID'] == t and x['段階'].isdigit() and int(x['段階']) < r and self.click_tag(x.get('遷移先')) == k]
+                    src += [j['ID'] for j in self.ins if j is not i and self.click_tag(j.get('遷移先')) == k and (self.ins_stage(j, t)[1] is not None) and self.ins_stage(j, t)[1] < r]
                     if not src: chk(f"差し込み {i['ID']}（{t}）：{k} が付くリンクが段階{r}より前にない", False, '関心のタグでは届かない（重視のタグだけで届く）', '警告')
         for q, o, txt, tag, memo in Q:
             if q in ('Q2', 'Q3', 'Q4'):
@@ -387,7 +392,7 @@ def build(argv, write=True):
             n, r = M.ins_stage(i, t)
             res.append(f'{t}：段階{r}（{t}-{r}）の直後' if r is not None else f'{t}：送らない（段階{n}以降に採用なし）')
         n0 = M.ins_stage(i, sc[0])[0] if sc else ''
-        rows.append((i['ID'], i['種類'], M.cond_text(i), f"既定 段階{n0}", '／'.join(res), i['本文'], i['ボタン'], i['遷移先'], M.link(i['遷移先'], '{テーマ}', n0 or 0), i.get('メモ', ''), M.text_check(i['本文'])))
+        rows.append((i['ID'], i['種類'], M.cond_text(i), (f"指定 段階{n0}" if i.get('段階') else f"既定 段階{n0}"), '／'.join(res), i['本文'], i['ボタン'], i['遷移先'], M.link(i['遷移先'], '{テーマ}', n0 or 0), i.get('メモ', ''), M.text_check(i['本文'])))
     sheet('差し込み吹き出し', ['ID', '種類', '送る条件（タグ）', '段階', '送るタイミング', '本文', 'ボタン', '遷移先ID', 'リンク', 'メモ', '検査'], rows, [10, 8, 36, 10, 40, 56, 14, 12, 34, 30, 24], colorcol=10)
     # 遷移先
     users = {}
