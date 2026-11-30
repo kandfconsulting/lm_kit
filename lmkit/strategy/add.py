@@ -7,7 +7,7 @@ import sys, os, re, csv, glob, json
 
 COMMON = ["add_id", "対象", "効く先", "出典", "日付", "追加した人", "状態"]
 EFFECTS = {"区分", "武器", "段階", "割当"}
-CHANNELS = {"SEM", "SEO", "AIO", "SNS・Display", "LP・LPO", "商品企画"}
+CHANNELS = {"SEM", "SEO", "AIO", "SNS・Display", "LP・LPO", "商品企画", "LINE"}
 FNAME = re.compile(r"^([a-z][a-z0-9-]*)_(\d{8})([b-z]?)\.tsv$")
 
 

@@ -16,7 +16,13 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30j の版（正本）
+## 2026.11.30k の版（正本）
+- LINE・前段を後段の受け渡しに合わせて直した（channel/line/line_pre.py・page_template.html・conf_template）。診断を参考事例の型に（Q1 テーマ／Q2 ペルソナ／Q3 重視／Q4 悩み。Q3・Q4の選択肢は line_text.tsv の Q3-・Q4- の行で、根拠＝条件ID・パーツ番号・テーマID。候補は 診断の候補 シート）。差し込みの枠（line_rules）・遷移先の推奨（line_links.tsv）・LPのパーツと関心のタグ（line_parts.tsv）を遷移図で選び、選択TSVに 設問（Q1〜Q4）・差し込み・遷移先 の行を出す。.json に 事実（事業者側DBの特徴・価格・オファー、strategy/add の offer・price）・言い方（add の wording、strategy_channel の LINE の行）・禁止語（line_ng.tsv、出典つき）・表現の材料・LPの全パーツを入れる。`--case 案件フォルダ` で add を読む。B03・B04の動きを副テーマなしに。
+- strategy/add.py：使う施策に LINE を足せるようにした。雛形の台帳（conf_template/add/types.tsv）の offer・price・wording に LINE。
+- 確認：試行の案件で build・page・check。遷移図をヘッドレスで開き（スクリプトのエラー0）、既定の選択TSVが check を通る。前の型の選択TSVは check でNG（選び直し）。前の版（30g）と比べ、違いは段階6の材料の文・B03・B04の文と新しいキーだけ。
+- 注意：LINE・後段（line_post.py）はまだ前の型の選択TSVを読む。新しい前段の選択TSVで後段を作るのは次の版（後段の書き換え）から。それまで後段は 2026.11.30j を使う。
+
+## 2026.11.30j の版
 - LINE・後段：差し込みのタグに 非:（そのタグがない人）を書けるようにし、種類 結果（悩み）・結果（重視）・誘い の既定の段階を雛形に足した（結果＝0、誘い＝1）。差し込みのボタンで付く関心のタグも「その段階より前のリンク」として数える。差し込みシートの段階に 指定／既定 を出す。
 - 確認：試行の案件で build（NG0、関心の警告が0になる）。前の版の設定（i）でも動くことを確かめた。
 
