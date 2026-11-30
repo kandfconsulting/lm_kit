@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LINE後段 遷移マップ（全パターン）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#EEF2F0; --surface:#FFFFFF; --surface-2:#F5F7F6; --ink:#1B2420; --ink-2:#56625C; --rule:#D5DDD9;
+  --web:#4F6175; --line:#0E9F4F; --cv:#A8325F; --ghost:#8C9892;
+  --th-1:#2F6FB3; --th-2:#13897A; --th-3:#8A5BB8; --th-4:#BC6A22; --th-5:#4250A8; --th-6:#B8475E; --th-7:#5E8C2E; --th-8:#9C6B3C; --th-NA:#7A847F;
+  --chat-bg:#8DA6C9; --bubble:#FFFFFF; --bubble-ink:#1B2420; --bubble-me:#9BE07B;
+  --warn:#8F5400; --warn-bg:#FFF2D2; --hold:#5B6670; --hold-bg:#E8ECEF; --mark:#FFE29A; --focus:#1F6FEB;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#121715; --surface:#1B2320; --surface-2:#222B28; --ink:#E5ECE8; --ink-2:#A2AFA8; --rule:#34403B;
+    --web:#9AACC0; --line:#38C477; --cv:#E07AA3; --ghost:#6F7B75;
+    --th-1:#73A6E6; --th-2:#4CC4B2; --th-3:#B892E0; --th-4:#E9A060; --th-5:#8C98E8; --th-6:#E58599; --th-7:#9DCB6A; --th-8:#D2A57A; --th-NA:#9AA59F;
+    --chat-bg:#2E3F57; --bubble:#2A3532; --bubble-ink:#E5ECE8; --bubble-me:#3E7A2C;
+    --warn:#F2C26B; --warn-bg:#3A2E14; --hold:#B9C3CC; --hold-bg:#2B3338; --mark:#6B5418; --focus:#79A8FF;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#121715; --surface:#1B2320; --surface-2:#222B28; --ink:#E5ECE8; --ink-2:#A2AFA8; --rule:#34403B;
+  --web:#9AACC0; --line:#38C477; --cv:#E07AA3; --ghost:#6F7B75;
+  --th-1:#73A6E6; --th-2:#4CC4B2; --th-3:#B892E0; --th-4:#E9A060; --th-5:#8C98E8; --th-6:#E58599; --th-7:#9DCB6A; --th-8:#D2A57A; --th-NA:#9AA59F;
+  --chat-bg:#2E3F57; --bubble:#2A3532; --bubble-ink:#E5ECE8; --bubble-me:#3E7A2C;
+  --warn:#F2C26B; --warn-bg:#3A2E14; --hold:#B9C3CC; --hold-bg:#2B3338; --mark:#6B5418; --focus:#79A8FF;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Zen Kaku Gothic New","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;
+  font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased}
+header.top{padding:20px 24px 10px}
+h1{margin:0;font-size:22px;font-weight:900;line-height:1.35}
+h1 small{display:block;font-size:13px;font-weight:500;color:var(--ink-2)}
+.summary{display:flex;flex-wrap:wrap;gap:6px;padding:0 24px 12px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;line-height:1.5;padding:2px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--rule)}
+.chip b{font-weight:700;color:var(--ink-2)}
+.chip.new{border-color:var(--line)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:16px;padding:0 16px 24px;align-items:start}
+.map{background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.tabs{display:flex;gap:2px;padding:10px 12px 0;border-bottom:1px solid var(--rule);background:var(--surface-2);overflow-x:auto}
+.tab{font:inherit;font-size:13.5px;padding:8px 14px;border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;background:none;color:var(--ink-2);cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+.tab[aria-selected="true"]{background:var(--surface);border-color:var(--rule);color:var(--ink);font-weight:700}
+.tab:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.tabs .tabnote{font-size:12px;color:var(--ink-2);align-self:center;padding:0 10px 6px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 16px;border-bottom:1px solid var(--rule);font-size:12.5px;color:var(--ink-2)}
+.key{display:inline-flex;align-items:center;gap:6px}
+.key i{width:14px;height:10px;border-radius:2px;display:inline-block}
+.scroller{overflow:auto;-webkit-overflow-scrolling:touch;max-height:calc(100vh - 210px);min-height:420px}
+svg{display:block}
+.node{cursor:pointer}
+.node .box{stroke-width:1.5}
+.node:hover .box{stroke-width:2.6}
+.node:focus{outline:none}
+.node .ring{fill:none;opacity:0;stroke-width:3}
+.node:focus-visible .ring{opacity:1;stroke:var(--focus)}
+.node.sel .ring{opacity:1;stroke:var(--ink);stroke-width:2.5}
+.node text{pointer-events:none}
+.t-s{font-size:10.5px;fill:var(--ink-2)}
+.t-b{font-size:13px;font-weight:700;fill:var(--ink)}
+.t-bb{font-size:14px;font-weight:900;fill:var(--ink)}
+.ribbon{fill:none;transition:opacity .2s}
+.dim{opacity:.12}
+.col-h{font-size:12.5px;font-weight:700;fill:var(--ink)}
+.col-s{font-size:11px;fill:var(--ink-2)}
+.hint{padding:8px 16px 12px;font-size:12.5px;color:var(--ink-2)}
+
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:12px;position:sticky;top:calc(12px + env(safe-area-inset-top,0px));max-height:calc(100vh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;overflow:hidden}
+.p-head{padding:14px 18px 12px;border-bottom:1px solid var(--rule)}
+.p-kind{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:4px;color:#fff;margin-right:6px}
+.p-title{margin:6px 0 0;font-size:19px;font-weight:900;line-height:1.4}
+.p-meta{font-size:12.5px;color:var(--ink-2);margin-top:2px}
+.p-body{overflow-y:auto;padding:4px 18px 22px}
+.p-body h3{font-size:13px;font-weight:700;color:var(--ink-2);margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--rule)}
+.chat{background:var(--chat-bg);border-radius:10px;padding:12px 10px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:90%;align-self:flex-start}
+.msg.me{align-self:flex-end}
+.tagid{display:inline-block;font-size:10.5px;padding:0 6px;border-radius:3px;background:rgba(0,0,0,.3);color:#fff;margin:0 0 3px 4px}
+.cond{display:block;font-size:11px;color:#fff;margin:0 0 3px 4px;line-height:1.45}
+.bubble{background:var(--bubble);color:var(--bubble-ink);border-radius:14px;border-top-left-radius:4px;padding:9px 12px;font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
+.msg.me .bubble{background:var(--bubble-me);border-radius:14px;border-top-right-radius:4px}
+.bubble .btn{display:block;margin:10px -12px -9px;padding:9px 12px;border-top:1px solid var(--rule);text-align:center;color:var(--th-1);font-weight:700;font-size:13px}
+.msg.hold .bubble{opacity:.6;border:1.5px dashed var(--hold)}
+.badge{display:inline-block;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:3px;margin-left:4px;background:var(--hold-bg);color:var(--hold)}
+.card .ch{background:var(--line);color:#fff;font-weight:700;padding:7px 12px;font-size:13px;border-radius:14px 14px 0 0}
+.card .bubble{border-radius:0 0 14px 14px}
+.sys{align-self:center;background:rgba(0,0,0,.28);color:#fff;font-size:12px;border-radius:999px;padding:3px 12px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.quick span{font-size:12px;background:var(--bubble);color:var(--bubble-ink);border-radius:999px;padding:3px 10px}
+.quick span small{color:var(--ink-2);margin-left:4px}
+.browser{border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--surface-2)}
+.browser .bar{font-size:11px;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--rule);color:var(--ink-2);word-break:break-all;line-height:1.5}
+.browser .page{padding:14px;font-size:13.5px}
+.popup{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-width:320px;margin:6px auto}
+.popup .ph{font-weight:900;font-size:16px;line-height:1.45}
+.popup .ps{font-size:13px;color:var(--ink-2);margin:6px 0 12px}
+.popup .pb{display:block;text-align:center;background:var(--line);color:#fff;font-weight:700;border-radius:8px;padding:9px}
+dl.kv{margin:0;display:grid;grid-template-columns:7.5em 1fr;gap:6px 12px;font-size:13px}
+dl.kv dt{color:var(--ink-2)}
+dl.kv dd{margin:0;word-break:break-word;white-space:pre-wrap}
+.link{border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px;background:var(--surface-2)}
+.lid{display:inline-block;font-size:11.5px;font-weight:700;padding:0 6px;border-radius:3px;background:var(--surface);border:1px solid var(--rule);margin-right:6px}
+.lu{font-size:11.5px;color:var(--ink-2);word-break:break-all;margin-top:4px;line-height:1.5;user-select:all}
+.lc{margin-top:6px;white-space:pre-wrap;line-height:1.6}
+.note{font-size:13px;padding:8px 12px;border-radius:8px;margin-bottom:6px;line-height:1.6;white-space:pre-wrap}
+.note.warn{background:var(--warn-bg);color:var(--warn)}
+.note.info{background:var(--surface-2)}
+mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
+.ok{color:var(--line);font-weight:700;font-size:12.5px}
+.ng{color:var(--warn);font-weight:700;font-size:12.5px}
+.filters{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--rule);font-size:13px}
+.filters label{display:inline-flex;align-items:center;gap:6px;color:var(--ink-2)}
+.filters select{font:inherit;font-size:13px;padding:4px 8px;border-radius:6px;border:1px solid var(--rule);background:var(--surface);color:var(--ink)}
+.filters button,.views button{font:inherit;font-size:13px;padding:4px 12px;border-radius:6px;border:1px solid var(--rule);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.filters button:focus-visible,.views button:focus-visible,.filters select:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.views{display:inline-flex;gap:0;margin-left:auto}
+.views button{border-radius:0}
+.views button:first-child{border-radius:6px 0 0 6px}
+.views button:last-child{border-radius:0 6px 6px 0;border-left:none}
+.views button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.ckl{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;font-weight:700;cursor:pointer}
+.ckl input{width:16px;height:16px;accent-color:var(--line)}
+details.off{margin-top:8px;font-size:12.5px;color:var(--ink-2)}
+details.off summary{cursor:pointer}
+details.off li{margin:2px 0}
+.badge.maybe{background:var(--warn-bg);color:var(--warn)}
+.badge.yes{background:var(--line);color:#fff}
+.table-wrap{overflow:auto;max-height:calc(100vh - 250px);min-height:420px}
+table.mx{border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:1100px;width:100%}
+table.mx th,table.mx td{border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);padding:8px 10px;vertical-align:top;text-align:left}
+table.mx thead th{position:sticky;top:0;background:var(--surface);z-index:2;font-size:12.5px}
+table.mx thead th i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+table.mx tbody th{position:sticky;left:0;background:var(--surface);z-index:1;min-width:120px;font-weight:700}
+table.mx tbody th small{display:block;font-weight:400;color:var(--ink-2)}
+table.mx td{cursor:pointer;min-width:150px;background:var(--surface)}
+table.mx td:hover{background:var(--surface-2)}
+table.mx td.sel{outline:2.5px solid var(--ink);outline-offset:-3px}
+table.mx td:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+table.mx td.na{opacity:.4}
+.cell-id{color:var(--ink-2);font-size:11px}
+.cell-b{font-weight:700;margin:1px 0}
+.cell-d{font-size:11.5px;color:var(--ink-2)}
+.cell-i{font-size:11px;margin-top:4px;color:var(--ink)}
+.cell-f{font-size:11px;font-weight:700;color:var(--warn)}
+header.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.loader{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--ink-2)}
+.loader button{font:inherit;font-size:13px;padding:6px 14px;border-radius:6px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);cursor:pointer}
+.loader button.primary{background:var(--line);border-color:var(--line);color:#fff;font-weight:700}
+.loader button:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.banner{margin:0 16px 12px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.6;background:var(--surface);border:1px solid var(--rule)}
+.banner.err{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.banner summary{cursor:pointer;font-weight:700}
+.banner ul{margin:6px 0 0;padding-left:1.2em}
+.banner li{margin:2px 0}
+.banner small{color:var(--ink-2)}
+.flex .ch{background:var(--surface-2);color:var(--ink);border:1px solid var(--rule);border-bottom:none}
+.flex .ch span{display:block;font-size:10.5px;font-weight:500;color:var(--ink-2)}
+@media (max-width: 980px){
+  .layout{grid-template-columns:1fr}
+  .panel{position:static;max-height:none}
+  .scroller{max-height:70vh}
+}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><span id="casename"></span>LINE後段 遷移マップ<small>来訪から購入まで、すべての入口とパターン（<span id="srcname"></span>）</small></h1>
+  <div class="loader">
+    <input type="file" id="file" accept=".xlsx" hidden>
+    <button class="primary" id="btn-load">設計書（Excel）を読み込む</button>
+    <button id="btn-reset" hidden>同梱の版に戻す</button>
+    <span>同じ形式のExcelで作り直します。ファイルはこのブラウザの中だけで読みます</span>
+  </div>
+</header>
+<div class="summary" id="summary"></div>
+<div id="banner"></div>
+<div id="notice"></div>
+<div class="layout">
+  <section class="map" aria-label="遷移図">
+    <div class="legend" id="legend"></div>
+    <div class="filters" id="filters"></div>
+    <div class="scroller" id="scroller"><svg id="svg" role="group" aria-label="遷移図のノード"></svg></div>
+    <div class="table-wrap" id="tablewrap" hidden></div>
+    <div class="hint">ノードを押すと、右にメッセージ本文・差し込み・リンク先が出ます。線の太さは構造を表すもので、人数ではありません。診断の回答を選ぶと届く差し込みが絞られ、パネルで「この人が押す」にチェックすると関心・配信日・B04が変わります。</div>
+  </section>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const EMBED = {name:__NAME__, data:__DATA__};
+const EMBED_PREV = {name:__PREVNAME__, data:__PREV__};
+let DATA = EMBED.data, DIFF = {changed:{}, items:[], from:"", to:""};
+function boot(){
+/* ============ data helpers ============ */
+const S = n => DATA[n] || [];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hl = s => esc(s).replace(/【[^】]*】/g, m=>`<mark>${m}</mark>`);
+const trunc = (s,n) => { s = String(s||""); return s.length>n ? s.slice(0,n-1)+"…" : s; };
+
+const THEMES = [];
+S("タグ設計").filter(r=>r["分類"]==="テーマ").forEach(r=>{
+  const m = String(r["タグ"]).match(/^テーマ:(\w+)（(.*)）$/);
+  if(m) THEMES.push({id:m[1], name:m[2], short:m[2].split("（")[0]});
+});
+const themeOf = id => THEMES.find(t=>t.id===id) || {id, name:id, short:id};
+const STAGES = S("シナリオ骨格").map(r=>({n:String(r["段階"]), purpose:r["目的"], timing:r["タイミング"], mode:r["扱い"], go:r["進む条件"], stop:r["止める条件"]}));
+const stageInfo = n => STAGES.find(s=>s.n===String(n)) || {n, purpose:"", timing:""};
+const SENT = STAGES.filter(s=>s.mode==="配信").map(s=>s.n);       // 0,1,2,4,5,6
+const SKIPPED = STAGES.filter(s=>s.mode!=="配信");
+const MSG = S("メッセージ");
+const msgById = id => MSG.find(m=>m["メッセージID"]===id);
+const msgFor = (stage, theme) => MSG.find(m=>String(m["段階"])===String(stage) && m["テーマ"]===theme && (String(stage)==="0" ? m["入口"]==="診断結果" : m["入口"]==="全入口"));
+const INS = S("差し込み吹き出し").map(r=>({...r, stage:(String(r["段階"]).match(/段階(\d)/)||[])[1]}));
+const DEST = S("遷移先コンテンツ");
+const destById = id => DEST.find(d=>d["ID"]===id);
+const BR = S("分岐");
+const br = id => BR.find(b=>b["分岐ID"]===id) || {};
+const B04 = {};
+String(br("B04")["この案件での扱い"]||"").replace(/(\w\d\d)：[^→]*→(\w\d\d)/g, (_,a,b)=>{B04[a]=b;});
+const CHECK = S("確認事項");
+const DIAG = S("診断アンケート");
+const POPUPS = S("ポップアップ");
+const ROUTES = S("流入経路");
+const KPI = S("計測とKPI");
+const LP_BASE = (String((destById("LP-TOP")||{})["リンク（雛形）"]||"").split("&")[0]) || "";
+
+function issuesFor(id, destId){
+  const out = [];
+  CHECK.forEach(r=>{
+    const t = String(r["対象"]), c = String(r["内容"]);
+    if(t===id) out.push({level:"warn", text:`${r["区分"]}：${c}`});
+    else if(destId && t===`遷移先 ${destId} のLPアンカー`) out.push({level:"warn", text:`${destId} のLPアンカー：${c}`});
+    else if(t.startsWith("トーン") && c.split("／").some(x=>x.startsWith(id+"（"))) out.push({level:"warn", text:`${t}：${id} が該当`});
+  });
+  return out;
+}
+const fillTheme = (s, th) => String(s||"").replace(/\{テーマ\}/g, th.toLowerCase());
+
+const changedOf = id => DIFF.changed[id];
+function changeNotes(ids){
+  const out = [];
+  ids.filter(Boolean).forEach(id=>{
+    const c = changedOf(id); if(!c) return;
+    const txt = c.added ? "この版で追加" : c.fields.map(f=>`${f.name}：${trunc(f.old,40)||"（空欄）"} → ${trunc(f.now,60)||"（空欄）"}`).join("\n");
+    out.push({level:"info", text:`${DIFF.from} から変わった項目（${id}）\n${txt}`});
+  });
+  return out;
+}
+const isPostback = m => m && /ポストバック/.test(String(m["形式"]));
+const flexTitle = d => String(d && d["コンテンツ"] || "").replace(/^ガイド：/,"");
+
+/* ============ 条件（診断の回答・押したリンク） ============ */
+const STATE = { persona:"", jushi:"", nayami:"", clicks:new Set(), view:"map", pp:"" };
+const QOPTS = q => DIAG.filter(r=>String(r["設問"]).startsWith(q)).map(r=>({label:r["選択肢（ボタン）"], tag:r["付けるタグ"]}));
+const INTEREST = {};   // クリックしたID → 関心
+S("タグ設計").filter(r=>r["分類"]==="関心").forEach(r=>{
+  const v = String(r["タグ"]).replace("関心:","");
+  const m = String(r["付けるタイミング"]).match(/（([^）]*)）/);
+  if(m) m[1].split("、").forEach(id=>{ INTEREST[id.trim()] = v; });
+});
+const ORDER0 = {"結果（悩み）":1,"結果（重視）":2,"ペルソナ":3};
+function candidates(stage, ln){
+  let list = INS.filter(r=>r.stage===String(stage)).filter(r=>{
+    if(r["種類"]==="誘い") return !ln.answered;
+    if(!ln.answered) return r["種類"]==="重視";
+    return true;
+  });
+  if(String(stage)==="0") list = list.slice().sort((a,b)=>(ORDER0[a["種類"]]||9)-(ORDER0[b["種類"]]||9));
+  return list;
+}
+// 'yes' 届く / 'no' 届かない / 'maybe' 回答を指定していないので条件しだい
+function insStatus(r, stage, ln){
+  if(r["種類"]==="誘い") return ln.answered ? "no" : "yes";
+  const cond = String(r["送る条件（タグ）"]);
+  const mi = cond.match(/^関心:([^、]+)/);
+  if(mi){
+    const want = mi[1], it = interestBefore(stage, ln);
+    if(it) return it===want ? "yes" : "no";
+    if(!ln.answered) return "no";
+    if(!STATE.jushi) return "maybe";
+    return STATE.jushi === "重視:"+want ? "yes" : "no";
+  }
+  if(!ln.answered) return "no";
+  const dim = cond.split(":")[0];
+  const cur = dim==="ペルソナ" ? STATE.persona : dim==="重視" ? STATE.jushi : dim==="悩み" ? STATE.nayami : null;
+  if(cur===null) return "maybe";
+  if(!cur) return "maybe";
+  return cur===cond ? "yes" : "no";
+}
+function resolved(stage, ln){
+  return candidates(stage, ln).map(r=>({r, st:insStatus(r, stage, ln)}));
+}
+// 段階ごとの「押せるもの」（メイン＋届く差し込み）
+function clickables(stage, ln, variant){
+  const items = [];
+  const m = stage==="6" ? (variant==="switch" ? msgFor(6, B04[ln.theme]) : msgFor(6, ln.theme)) : ((stage==="0" && !ln.answered) ? null : msgFor(stage, ln.theme));
+  if(m && /^LP/.test(String(m["遷移先ID"]))) items.push({id:m["メッセージID"], dest:m["遷移先ID"]});
+  if(stage!=="6") resolved(stage, ln).forEach(({r,st})=>{ if(st!=="no" && r["遷移先ID"]) items.push({id:r["ID"], dest:r["遷移先ID"]}); });
+  return items;
+}
+const ck = (ln, id) => STATE.clicks.has(ln.key+"|"+id);
+function clickedAt(stage, ln){ return clickables(stage, ln).filter(it=>ck(ln, it.id)); }
+function interestBefore(stage, ln){
+  let it = "";
+  for(const s of SENT){
+    if(Number(s) >= Number(stage)) break;
+    clickedAt(s, ln).forEach(c=>{ if(INTEREST[c.id]) it = INTEREST[c.id]; });
+  }
+  return it;
+}
+const offsetOf = timing => { const t = String(timing); if(/翌日/.test(t)) return 1; const m = t.match(/(\d+)日後/); return m ? +m[1] : 0; };
+function schedule(ln){
+  const out = {}; let shift = 0, prev = null;
+  SENT.forEach(s=>{
+    const nominal = 1 + offsetOf(stageInfo(s).timing);
+    let d = nominal + shift;
+    if(prev!==null && clickedAt(prev, ln).length){
+      const nd = out[prev].day + 1;
+      if(nd < d){ shift -= (d - nd); d = nd; }
+    }
+    out[s] = {day:d, nominal};
+    prev = s;
+  });
+  return out;
+}
+function b04Applies(ln){
+  const idx4 = SENT.indexOf("4");
+  return !SENT.slice(0, idx4).some(s=>clickedAt(s, ln).length);
+}
+function laneHasClicks(ln){ return SENT.some(s=>clickedAt(s, ln).length) || clickables("6", ln, "normal").some(it=>ck(ln,it.id)) || clickables("6", ln, "switch").some(it=>ck(ln,it.id)); }
+function condText(ln){
+  if(!ln.answered) return "診断していない（ペルソナ・重視・悩みのタグなし）";
+  const f = (v, lab) => v ? v : `${lab}：指定なし`;
+  return [f(STATE.persona,"ペルソナ"), f(STATE.jushi,"重視"), f(STATE.nayami,"悩み")].join("／");
+}
+
+/* ============ graph ============ */
+const COLW = 196, X0 = 24, HEAD = 86, LANEH = 112, NW = 158, NH = 66, UNIT = 12, FAN = 120, ROWH = 128, EW = 22;
+let FANCOL = 99;
+const colX = c => X0 + c*COLW + (c>=FANCOL ? FAN : 0);
+let lanes = [], nodes = [], H = 0, W = 0, ENTRIES = [];
+
+function build(){
+  ENTRIES = POPUPS.map((pp,i)=>{
+    const theme = String(pp["テーマ"]).split(" ")[0];
+    const route = ROUTES.find(r=>r["流入経路名"]===pp["友だち追加先（流入経路）"]) || {};
+    const chain = MSG.filter(m=>String(m["段階"])==="0" && m["入口"]===pp["入口"] && m["テーマ"]===theme);
+    return {i, key:"e"+i, pp, theme, route, chain, type:pp["入口"]};
+  });
+  const naThemes = [...new Set(ENTRIES.map(e=>e.theme))];
+  lanes = THEMES.map((t,i)=>({key:t.id, theme:t.id, label:`${t.id} ${t.short}`, answered:true, color:`--th-${i%8+1}`}));
+  naThemes.forEach(th=>lanes.push({key:"NA-"+th, theme:th, label:`診断なし（${th} ${themeOf(th).short}）`, answered:false, color:"--th-NA"}));
+  const laneY = i => HEAD + 14 + i*LANEH + LANEH/2;
+  const nAns = THEMES.length;
+  const cy = (laneY(0)+laneY(Math.max(0,nAns-1)))/2;
+  H = laneY(lanes.length-1) + LANEH/2 + 110;
+  nodes = [];
+  const add = n => { n.idx = nodes.length; nodes.push(n); return n; };
+  const maxChain = Math.max(1, ...ENTRIES.map(e=>e.chain.length));
+  const D = 3 + maxChain; FANCOL = D + 1;
+  const nE = ENTRIES.length;
+  const rowY = i => cy + (i-(nE-1)/2)*ROWH;
+  const eh = nE>1 ? 100 : 120;
+
+  const lpH = Math.max(120, nE*ROWH-28);
+  add({key:"lp", title:"LPを読む", sub:"離脱の兆候", type:"lp", color:"--web", col:0, x:colX(0), y:cy-lpH/2, w:NW, h:lpH});
+  ENTRIES.forEach(E=>{
+    const y = rowY(E.i)-eh/2;
+    add({key:`${E.key}-pp`, entry:E.i, E, title:"ポップアップ", sub:E.pp["ポップアップID"], type:"popup", color:"--web", col:1, x:colX(1), y, w:NW, h:eh});
+    add({key:`${E.key}-add`, entry:E.i, E, title:"友だち追加", sub:E.pp["友だち追加先（流入経路）"], type:"add", color:"--line", col:2, x:colX(2), y, w:NW, h:eh});
+    if(!E.chain.length) add({key:`${E.key}-m0`, entry:E.i, E, pos:0, msg:null, title:"（段階0なし）", sub:"メッセージ未定義", type:"entry", color:"--line", col:3, x:colX(3), y, w:NW, h:eh});
+    E.chain.forEach((m,k)=>add({key:`${E.key}-m${k}`, entry:E.i, E, pos:k, msg:m, title: k===0 ? "あいさつ" : "続き", sub:m["メッセージID"], type:"entry", color:"--line", col:3+k, x:colX(3+k), y, w:NW, h:eh}));
+  });
+  add({key:"diag", title:"診断 Q1〜Q4", sub:"Q1でテーマを振り分け", type:"diag", color:"--line", col:D, x:colX(D), y:cy-60, w:NW, h:120});
+
+  const stageCols = SENT.map((s,i)=>({stage:s, col:FANCOL+i}));
+  lanes.forEach((ln,li)=>{
+    const y = laneY(li);
+    stageCols.forEach(({stage,col})=>{
+      if(stage==="6"){
+        const to = B04[ln.theme];
+        add({key:`${ln.key}-6n`, lane:li, stage, col, x:colX(col), y:y-48, w:NW, h:44, type:"stage6", variant:"normal", msg:msgFor(6, ln.theme), ln, color:ln.color});
+        add({key:`${ln.key}-6s`, lane:li, stage, col, x:colX(col), y:y+4, w:NW, h:44, type:"stage6", variant:"switch", to, msg:to?msgFor(6,to):null, ln, color:ln.color});
+      } else {
+        const msg = (stage==="0" && !ln.answered) ? null : msgFor(stage, ln.theme);
+        add({key:`${ln.key}-${stage}`, lane:li, stage, col, x:colX(col), y:y-NH/2, w:NW, h:NH, type:"stage", msg, ln, color:ln.color});
+      }
+    });
+  });
+  const endCol = FANCOL + SENT.length;
+  const top = laneY(0)-LANEH/2+10, bottom = laneY(lanes.length-1)+LANEH/2-10, mid=(top+bottom)/2;
+  add({key:"cv", title:"購入完了", sub:"W04 → シナリオ停止", type:"cv", col:endCol, x:colX(endCol), y:top, w:NW, h:mid-top-14, color:"--cv"});
+  add({key:"none", title:"未購入", sub:"以降は月2回まで", type:"none", col:endCol, x:colX(endCol), y:mid+14, w:NW, h:bottom-mid-14, color:"--ghost"});
+  add({key:"exit", title:"LINEに来ない", sub:"閉じる・友だち追加しない", type:"exit", col:2, x:colX(2), y:H-86, w:NW, h:56, color:"--ghost"});
+  W = colX(endCol) + NW + 30;
+  return {cy, laneY, endCol, D, rowY};
+}
+function laneDimmed(li){
+  const ln = lanes[li];
+  if(sel && sel.lane!=null && sel.lane!==li) return true;
+  if(STATE.pp){ const E = ENTRIES.find(e=>e.pp["ポップアップID"]===STATE.pp); if(E && !ln.answered && ln.theme!==E.theme) return true; }
+  return false;
+}
+function entryDimmed(ei){
+  if(STATE.pp && ENTRIES[ei].pp["ポップアップID"]!==STATE.pp) return true;
+  if(sel && sel.entry!=null && sel.entry!==ei) return true;
+  return false;
+}
+
+/* ============ draw ============ */
+const svg = document.getElementById("svg");
+let sel = null, geo = null, curPP = 0;
+const N = k => nodes.find(n=>n.key===k);
+const curve = (x1,y1,x2,y2) => { const m=(x1+x2)/2; return `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`; };
+
+function draw(){
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const dimLane = li => laneDimmed(li) ? " dim" : "";
+  const dimE = ei => entryDimmed(ei) ? " dim" : "";
+  const {cy, laneY, D} = geo;
+  let s = "";
+  s += `<text class="col-h" x="${colX(0)}" y="28">入口（${ENTRIES.length}つ）</text><text class="col-s" x="${colX(0)}" y="46">ポップアップ → 友だち追加 → 段階0 → 診断に合流</text>`;
+  s += `<line x1="${colX(0)}" y1="58" x2="${colX(D)+NW}" y2="58" stroke="var(--rule)"/>`;
+  SENT.forEach((st,i)=>{
+    const info = stageInfo(st), x = colX(FANCOL+i);
+    const skipNote = (st==="4" && SKIPPED.length) ? `（段階${SKIPPED.map(k=>k.n).join("・")}は送らない）` : "";
+    s += `<rect x="${x-14}" y="0" width="${COLW}" height="${H}" fill="var(${i%2?"--surface":"--surface-2"})"/>`;
+    s += `<text class="col-h" x="${x}" y="28">段階${st}　${esc(info.purpose)}</text>`;
+    s += `<text class="col-s" x="${x}" y="46">${esc(trunc(info.timing,15))}</text>`;
+    if(skipNote) s += `<text class="col-s" x="${x}" y="62">${esc(skipNote)}</text>`;
+  });
+  s += `<text class="col-h" x="${colX(geo.endCol)}" y="28">結果</text>`;
+
+  const lp = N("lp"), dg = N("diag"), ex = N("exit");
+  const nE = ENTRIES.length;
+  ENTRIES.forEach(E=>{
+    const de = dimE(E.i);
+    const row = nodes.filter(n=>n.entry===E.i);
+    const ppn = row[0], yy = ppn.y + ppn.h/2;
+    const ly = lp.y + lp.h/2 + (E.i-(nE-1)/2)*EW*1.4;
+    s += `<path class="ribbon${de}" d="${curve(lp.x+lp.w, ly, ppn.x, yy)}" stroke="var(--web)" stroke-opacity=".3" stroke-width="${EW}"/>`;
+    for(let k=0;k<row.length-1;k++){
+      s += `<path class="ribbon${de}" d="${curve(row[k].x+row[k].w, yy, row[k+1].x, yy)}" stroke="var(${row[k+1].color})" stroke-opacity=".35" stroke-width="${EW}"/>`;
+    }
+    const last = row[row.length-1];
+    const dy = dg.y + dg.h/2 + (E.i-(nE-1)/2)*18;
+    s += `<path class="ribbon${de}" d="${curve(last.x+last.w, yy-4, dg.x, dy)}" stroke="var(--line)" stroke-opacity=".45" stroke-width="16"><title>診断に答える → 診断に合流</title></path>`;
+    const li = lanes.findIndex(l=>!l.answered && l.theme===E.theme);
+    const na0 = N(`${lanes[li].key}-0`);
+    s += `<path class="ribbon${de}" d="${curve(last.x+last.w, yy+8, na0.x, na0.y+na0.h/2)}" stroke="var(--th-NA)" stroke-opacity=".55" stroke-width="6"><title>診断に答えない → ${esc(lanes[li].label)}</title></path>`;
+    s += `<path class="ribbon${de}" d="${curve(ppn.x+ppn.w*0.6, ppn.y+ppn.h, ex.x, ex.y+ex.h/2)}" stroke="var(--ghost)" stroke-width="3" stroke-dasharray="6 5"/>`;
+  });
+  const ans = lanes.filter(l=>l.answered);
+  ans.forEach(ln=>{
+    const li = lanes.indexOf(ln);
+    const s0 = N(`${ln.key}-0`);
+    const y1 = cy - ans.length*UNIT/2 + li*UNIT + UNIT/2;
+    s += `<path class="ribbon${dimLane(li)}" d="${curve(dg.x+dg.w, y1, s0.x, laneY(li))}" stroke="var(${ln.color})" stroke-opacity=".6" stroke-width="${UNIT}"/>`;
+  });
+  lanes.forEach((ln,li)=>{
+    const y = laneY(li);
+    for(let i=0;i<SENT.length-1;i++){
+      const a = SENT[i], b = SENT[i+1];
+      const na = N(`${ln.key}-${a}`);
+      if(b==="6"){
+        const n6 = N(`${ln.key}-6n`), s6 = N(`${ln.key}-6s`);
+        s += `<path class="ribbon${dimLane(li)}" d="${curve(na.x+na.w, y-3, n6.x, n6.y+n6.h/2)}" stroke="var(${ln.color})" stroke-opacity=".6" stroke-width="${UNIT/2}"/>`;
+        s += `<path class="ribbon${dimLane(li)}" d="${curve(na.x+na.w, y+3, s6.x, s6.y+s6.h/2)}" stroke="var(${ln.color})" stroke-opacity=".6" stroke-width="${UNIT/2}" stroke-dasharray="7 4"/>`;
+      } else {
+        const nb = N(`${ln.key}-${b}`);
+        s += `<path class="ribbon${dimLane(li)}" d="${curve(na.x+na.w, y, nb.x, y)}" stroke="var(${ln.color})" stroke-opacity=".6" stroke-width="${UNIT}"/>`;
+      }
+    }
+    if(!ln.answered){
+      const n1 = N(`${ln.key}-1`);
+      if(n1) s += `<path class="ribbon${dimLane(li)}" d="M${n1.x+n1.w/2},${n1.y} C${n1.x+n1.w/2},${n1.y-40} ${dg.x+dg.w/2},${dg.y+dg.h+60} ${dg.x+dg.w/2},${dg.y+dg.h}" stroke="var(--th-NA)" stroke-width="2" stroke-dasharray="4 4"><title>ins_inv から診断に答えると、Q1のテーマのレーンに合流</title></path>`;
+    }
+  });
+  const cv = N("cv"), no = N("none");
+  const tails = nodes.filter(n=>n.type==="stage6");
+  tails.forEach((t,j)=>{
+    const f = (j+0.5)/tails.length;
+    s += `<path class="ribbon${dimLane(t.lane)}" d="${curve(t.x+t.w, t.y+t.h/2-4, cv.x, cv.y+12+f*(cv.h-24))}" stroke="var(--cv)" stroke-opacity=".45" stroke-width="2.5"/>`;
+    s += `<path class="ribbon${dimLane(t.lane)}" d="${curve(t.x+t.w, t.y+t.h/2+4, no.x, no.y+12+f*(no.h-24))}" stroke="var(--ghost)" stroke-opacity=".5" stroke-width="2.5"/>`;
+  });
+
+  // nodes
+  const schs = {}; lanes.forEach(l=>{ schs[l.key] = schedule(l); });
+  nodes.forEach(n=>{
+    const isSel = sel && sel.key===n.key;
+    let op = 1;
+    if(n.lane!=null && laneDimmed(n.lane)) op = .35;
+    if(n.entry!=null && entryDimmed(n.entry)) op = .35;
+    if(n.type==="stage6" && (b04Applies(n.ln) !== (n.variant==="switch"))) op = Math.min(op, .4);
+    const dim = op<1 ? ` opacity="${op}"` : "";
+    let clicked = false;
+    if(n.type==="stage") clicked = clickedAt(n.stage, n.ln).length>0;
+    if(n.type==="stage6") clicked = clickables("6", n.ln, n.variant).some(it=>ck(n.ln, it.id));
+    const mm = n.msg;
+    const upd = mm && (changedOf(mm["メッセージID"]) || changedOf(mm["遷移先ID"]));
+    const fill = `color-mix(in srgb, var(${n.color}) 13%, var(--surface))`;
+    const dash = (n.type==="exit"||n.type==="none"||(n.type==="stage6"&&n.variant==="switch")) ? ' stroke-dasharray="5 3"' : "";
+    let t = "";
+    const tx = n.x+14;
+    if(n.type==="stage"){
+      const id = n.msg ? n.msg["メッセージID"] : (n.stage==="0" ? "診断結果なし" : "（メッセージなし）");
+      const big = n.stage==="0" ? n.ln.label : (n.msg ? n.msg["ボタン"] : "—");
+      const dst = n.msg && n.msg["遷移先ID"] ? "→ "+n.msg["遷移先ID"]+(isPostback(n.msg)?" Flex":"") : (n.stage==="0" && !n.ln.answered ? "入口のあと答えない" : "");
+      const day = n.msg ? `（${schs[n.ln.key][n.stage].day}日目）` : "";
+      t = `<text class="t-s" x="${tx}" y="${n.y+19}">${esc(id+day)}</text><text class="${n.stage==="0"?"t-bb":"t-b"}" x="${tx}" y="${n.y+39}">${esc(trunc(big,11))}</text><text class="t-s" x="${tx}" y="${n.y+56}">${esc(dst)}</text>`;
+    } else if(n.type==="stage6"){
+      const lab = n.variant==="normal" ? "通常" : `B04 → ${n.to||"?"}`;
+      const ap = b04Applies(n.ln) === (n.variant==="switch");
+      t = `<text class="t-b" x="${tx}" y="${n.y+19}">${esc(lab)}</text><text class="t-s" x="${tx}" y="${n.y+35}">${esc((n.msg?n.msg["メッセージID"]:"（未定義）")+"（"+schs[n.ln.key]["6"].day+"日目）")}</text>${ap?`<text class="t-s" x="${n.x+n.w-10}" y="${n.y+19}" text-anchor="end" style="fill:var(--line);font-weight:700">該当</text>`:""}`;
+    } else if(n.type==="entry"){
+      const ty = n.y + n.h/2;
+      t = `<text class="t-s" x="${tx}" y="${ty-22}">${esc(trunc(n.E.type+"の入口",16))}</text><text class="t-bb" x="${tx}" y="${ty}">${esc(n.title)}</text><text class="t-s" x="${tx}" y="${ty+20}">${esc(trunc(n.sub,20))}</text>`;
+    } else {
+      const ty = n.y + n.h/2;
+      t = `<text class="t-bb" x="${tx}" y="${ty-4}">${esc(n.title)}</text><text class="t-s" x="${tx}" y="${ty+16}">${esc(trunc(n.sub,20))}</text>`;
+    }
+    s += `<g class="node${isSel?" sel":""}" data-k="${n.key}" tabindex="0" role="button" aria-pressed="${isSel}"${dim} aria-label="${esc((n.ln?n.ln.label+" ":"")+(n.stage!=null?"段階"+n.stage+" ":"")+(n.title||(n.msg?n.msg["メッセージID"]:"")))}">
+      <rect class="ring" x="${n.x-4}" y="${n.y-4}" width="${n.w+8}" height="${n.h+8}" rx="10"/>
+      <rect class="box" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="7" style="fill:${fill}" stroke="var(${n.color})"${dash}/>
+      <rect x="${n.x}" y="${n.y}" width="5" height="${n.h}" rx="2.5" fill="var(${n.color})"/>${t}${upd?`<text class="t-s" x="${n.x+n.w-8}" y="${n.y+n.h-8}" text-anchor="end" style="fill:var(--warn);font-weight:700">更新</text>`:""}${clicked?`<circle cx="${n.x+n.w-2}" cy="${n.y+2}" r="9" fill="var(--line)"/><path d="M${n.x+n.w-6},${n.y+2} l3,3 l5,-6" stroke="#fff" stroke-width="2" fill="none"/>`:""}</g>`;
+  });
+  svg.innerHTML = s;
+  svg.querySelectorAll(".node").forEach(el=>{
+    const go = ()=>select(el.dataset.k);
+    el.addEventListener("click", go);
+    el.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } });
+  });
+}
+
+/* ============ panel ============ */
+const panel = document.getElementById("panel");
+function bubble(id, text, btn, extra={}){
+  const cls = "msg" + (extra.hold?" hold":"");
+  const head = `${id?`<span class="tagid">${esc(id)}</span>`:""}${extra.badge?`<span class="badge ${extra.badgeCls||""}">${esc(extra.badge)}</span>`:""}${extra.cond?`<span class="cond">${esc(extra.cond)}</span>`:""}`;
+  const body = `<div class="bubble">${hl(text)}${btn?`<span class="btn">${esc(btn)}</span>`:""}</div>`;
+  return extra.card ? `<div class="${cls}">${head}<div class="card"><div class="ch">${esc(extra.card)}</div>${body}</div></div>` : `<div class="${cls}">${head}${body}</div>`;
+}
+function linkBlock(from, btn, destId, url, theme, ln, postback){
+  const d = destById(destId);
+  if(!destId) return "";
+  const card = String(url||"").startsWith("LINE内カード");
+  const box = (ln && /^LP/.test(destId)) ? `<label class="ckl"><input type="checkbox" data-ck="${esc(ln.key+"|"+from)}" ${ck(ln, from)?"checked":""}>この人が押す${INTEREST[from]?`（関心:${esc(INTEREST[from])}）`:""}</label>` : (card ? `<div class="cell-d" style="margin-top:6px">LINE内カードなので、関心のタグは付きません</div>` : "");
+  return `<div class="link"><div><span class="lid">${esc(destId)}</span><b>${esc(btn||"")}</b>　<span style="color:var(--ink-2);font-size:12px">（${esc(from)}）</span></div>
+    ${d?`<div style="margin-top:4px">${esc(d["コンテンツ"])}</div>`:""}
+    <div class="lu">${postback ? "ポストバック（URLは開かず、KUZENがこのカードを返す）" : hl(fillTheme(url, theme))}</div>
+    ${d && d["作り方"] ? `<div class="cell-d" style="margin-top:4px;white-space:pre-wrap">作り方：${hl(d["作り方"])}</div>` : ""}
+    ${card && d && d["中身（下書き）"] ? `<div class="lc">${hl(d["中身（下書き）"])}</div>` : (d && d["中身（下書き）"] && !card ? `<div class="lc" style="color:var(--ink-2);font-size:12px">${hl(d["中身（下書き）"])}</div>`:"")}
+    ${box}
+  </div>`;
+}
+function kv(rows){ return `<dl class="kv">${rows.filter(r=>r[1]!==""&&r[1]!=null).map(([a,b])=>`<dt>${esc(a)}</dt><dd>${hl(b)}</dd>`).join("")}</dl>`; }
+function notes(list){ return list.length ? `<h3>メモ・要対応</h3>`+list.map(n=>`<div class="note ${n.level}">${hl(n.text)}</div>`).join("") : ""; }
+function checkLine(v){ if(!v) return ""; return `<div style="margin-top:8px" class="${v==="OK"?"ok":"ng"}">設計書の検査：${esc(v)}</div>`; }
+function head(kindLabel, color, title, meta){
+  return `<div class="p-head"><span class="p-kind" style="background:var(${color})">${esc(kindLabel)}</span><h2 class="p-title">${esc(title)}</h2><div class="p-meta">${esc(meta)}</div></div><div class="p-body">`;
+}
+
+function insertBubbles(stage, ln){
+  const list = resolved(stage, ln);
+  if(!list.length) return "";
+  const show = list.filter(x=>x.st!=="no"), off = list.filter(x=>x.st==="no");
+  let h = `<h3>差し込み（この直後に届く）</h3>`;
+  if(show.length){
+    h += `<div class="chat">` + show.map(({r,st})=>{
+      const hold = /送らない/.test(String(r["メモ"]));
+      const cond = (!ln.answered && r["種類"]==="重視") ? `条件：関心のタグがあるとき（診断していないので重視はない）` : `条件：${r["送る条件（タグ）"]}`;
+      const badge = st==="yes" ? (hold ? "届く条件だが保留："+r["メモ"] : "") : (hold ? "条件しだい／保留："+r["メモ"] : "回答を指定すると判定");
+      return bubble(r["ID"], r["本文"], r["ボタン"], {cond, hold, badge, badgeCls: st==="yes"&&!hold ? "" : "maybe"});
+    }).join("") + `</div>`;
+    h += show.filter(x=>x.r["遷移先ID"]).map(({r})=>linkBlock(r["ID"], r["ボタン"], r["遷移先ID"], r["リンク"], ln.theme, ln)).join("");
+  } else {
+    h += `<div class="note info">今の条件では、この段階の差し込みは届きません。</div>`;
+  }
+  if(off.length) h += `<details class="off"><summary>条件に合わず届かない差し込み（${off.length}件）</summary><ul>${off.map(({r})=>`<li><b>${esc(r["ID"])}</b>　${esc(r["送る条件（タグ）"])}</li>`).join("")}</ul></details>`;
+  return h;
+}
+
+function branchNotes(stage, ln){
+  const out = [];
+  const b01 = br("B01"), b02 = br("B02"), b04 = br("B04");
+  if(["0","1","2","4"].includes(stage)) out.push({level:"info", text:`B01：${b01["きっかけ"]} → ${b01["動き"]}`});
+  if(stage==="4") out.push({level:"info", text:`B04：この段階の配信前に「行動:リンククリック」がなければ、段階6を ${B04[ln.theme]||"?"} の内容に切り替え`});
+  if(stage==="5") out.push({level:"info", text:`B02：${b02["きっかけ"]} → ${b02["動き"]}（${b02["この案件での扱い"].split("。").slice(-1)[0]||""}）`});
+  return out;
+}
+
+function situation(ln, stage, sch){
+  const it = interestBefore(stage, ln);
+  const moved = sch && sch.day !== sch.nominal;
+  return `<h3>この条件での状況</h3>` + kv([
+    ["回答", condText(ln)],
+    ["配信日", sch ? `${sch.day}日目${moved?`（通常は${sch.nominal}日目。B01で前倒し）`:""}` : ""],
+    ["この時点の関心", it ? `関心:${it}（最後に押したリンク）` : "なし"]
+  ]);
+}
+
+function renderStage(n){
+  const ln = n.ln, info = stageInfo(n.stage), m = n.msg;
+  const sch = schedule(ln)[n.stage];
+  let h = head(`${ln.answered?ln.theme:"診断なし"} ／ 段階${n.stage}`, n.color, `${ln.label}　段階${n.stage} ${info.purpose}`, `${info.timing}　${m?m["メッセージID"]:""}`);
+  h += situation(ln, n.stage, sch);
+  if(!m){
+    const es = ENTRIES.filter(e=>e.theme===ln.theme).map(e=>e.pp["ポップアップID"]).join("、");
+    h += `<div class="note info">診断に答えていないため、段階0の診断結果は届きません。入口（${esc(es)}）の段階0のあと、翌日の段階1へ進みます。</div>`;
+    h += `</div>`; return h;
+  }
+  const isR = n.stage==="0";
+  const pb = isPostback(m), gd = pb ? destById(m["遷移先ID"]) : null;
+  h += `<h3>届くメッセージ</h3><div class="chat">${bubble(m["メッセージID"], m["本文（テキスト）"], m["ボタン"], isR?{card:"診断結果"}:{})}`
+    + (gd ? `<div class="sys">「${esc(m["ボタン"])}」を押すと返るFlex</div><div class="msg flex"><span class="tagid">${esc(gd["ID"])}</span><div class="card"><div class="ch"><span>Flexメッセージ</span>${esc(flexTitle(gd))}</div><div class="bubble">${hl(gd["中身（下書き）"])}</div></div></div>` : "")
+    + `</div>`;
+  if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], ln.theme, ln, pb);
+  h += insertBubbles(n.stage, ln);
+  h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["配信日",m["配信日"]],["形式",m["形式"]],["クリックで付くタグ",m["クリックで付くタグ"]],["目的",m["目的"]],["根拠",m["根拠にしたデータ"]],["文字数",m["文字数"]]]);
+  h += checkLine(m["検査"]);
+  const nl = [...changeNotes([m["メッセージID"], m["遷移先ID"]]), ...branchNotes(n.stage, ln), ...issuesFor(m["メッセージID"], m["遷移先ID"])];
+  if(!ln.answered && n.stage==="1") nl.unshift({level:"info", text:"ins_inv から診断に答えると、Q1で選んだテーマのレーンに合流します（図の点線）。"});
+  h += notes(nl) + `</div>`;
+  return h;
+}
+
+function renderStage6(n){
+  const ln = n.ln, m = n.msg, info = stageInfo(6);
+  const sw = n.variant==="switch";
+  let h = head(`${ln.answered?ln.theme:"診断なし"} ／ 段階6`, n.color, `${ln.label}　段階6 ${info.purpose}（${sw?"B04で切り替え":"通常"}）`, `${info.timing}　${m?m["メッセージID"]:""}`);
+  h += situation(ln, "6", schedule(ln)["6"]);
+  const applies = b04Applies(ln) === sw;
+  h += `<div class="note ${applies?"info":"warn"}">${applies ? "今の「押した」チェックでは、この人にはこちらが届きます。" : (sw ? "段階4の前までにリンクを押しているので、この人には届きません（通常の段階6が届く）。" : "段階4の前までにリンクを1回も押していないので、この人には届きません（B04で切り替わる）。")}</div>`;
+  if(sw) h += `<div class="note info" style="margin-top:12px">B04：段階4の配信前までに一度もリンクを押していない人は、段階6だけ ${esc(n.to)}（${esc(themeOf(n.to).short)}）のメッセージに切り替わります。${esc(br("B04")["KUZENでの設定"]||"")}</div>`;
+  if(!m){ h += `<div class="note warn">切り替え先のメッセージが見つかりません。</div></div>`; return h; }
+  h += `<h3>届くメッセージ</h3><div class="chat">${bubble(m["メッセージID"], m["本文（テキスト）"], m["ボタン"])}</div>`;
+  if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], sw?n.to:ln.theme, null);
+  h += insertBubbles("6", ln);
+  h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["配信日",m["配信日"]],["形式",m["形式"]],["目的",m["目的"]],["根拠",m["根拠にしたデータ"]]]);
+  h += checkLine(m["検査"]);
+  const nl = [...changeNotes([m["メッセージID"], m["遷移先ID"]]), ...issuesFor(m["メッセージID"], m["遷移先ID"])];
+  const want = String(m["形式"]).match(/後に (ins_[^）]+)）/);
+  if(want){
+    const kind = want[1].replace("ins_","");
+    if(!INS.some(r=>r.stage==="6" && r["種類"]===kind)) nl.push({level:"warn", text:`形式欄は「後に ${want[1]}」だが、差し込み吹き出しシートの${kind}の差し込みは段階${[...new Set(INS.filter(r=>r["種類"]===kind).map(r=>r.stage))].join("・")}のみ。段階6で送るか【要確認】`});
+  }
+  h += notes(nl) + `</div>`;
+  return h;
+}
+
+function renderEntry(n){
+  const E = n.E, m = n.msg;
+  let h = head(`入口 ／ ${E.pp["ポップアップID"]}`, "--line", m ? `${E.type}の入口　${n.title}` : "段階0のメッセージなし", m ? m["メッセージID"] : "");
+  if(!m) return h + `<div class="note warn" style="margin-top:12px">メッセージシートに「段階＝0、入口＝${esc(E.type)}、テーマ＝${esc(E.theme)}」の行がありません。</div></div>`;
+  const pb = isPostback(m);
+  h += `<h3>届くメッセージ</h3><div class="chat">${n.pos===0?`<div class="sys">友だち追加</div>`:""}${bubble(m["メッセージID"], m["本文（テキスト）"], m["ボタン"])}</div>`;
+  if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], E.theme, null, pb);
+  h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["形式",m["形式"]],["目的",m["目的"]],["文字数",m["文字数"]]]) + checkLine(m["検査"]);
+  if(n.pos===E.chain.length-1){
+    const na = lanes.find(l=>!l.answered && l.theme===E.theme);
+    h += `<h3>このあと</h3>` + kv([["診断に答える","診断に合流し、Q1のテーマのレーンへ"],["答えない",`${na?na.label:""}のレーンへ（段階1で ins_inv）`]]);
+  }
+  return h + notes([...changeNotes([m["メッセージID"], m["遷移先ID"]]), ...issuesFor(m["メッセージID"], m["遷移先ID"])]) + `</div>`;
+}
+
+function renderCommon(n){
+  const pp = n.E ? n.E.pp : null;
+  if(n.type==="lp"){
+    return head("サイト","--web","LPを読む","来訪") + `<h3>見ているページ</h3><div class="browser"><div class="bar">${esc(LP_BASE)}</div><div class="page">LPを読んで、戻ろうとする（離脱の兆候）。<br>流入元は分からないため、ポップアップのテーマと診断の回答で出し分けます。</div></div>`
+      + `<h3>設定・条件</h3>` + kv([["目的", (S("概要").find(r=>r["項目"]==="目的")||{})["内容"]||""]]) + `</div>`;
+  }
+  if(n.type==="popup"){
+    return head("サイト","--web",pp["ポップアップID"],`入口：${pp["入口"]} ／ テーマ：${pp["テーマ"]}`)
+      + `<h3>表示されるポップアップ</h3><div class="browser"><div class="bar">${esc(LP_BASE)}</div><div class="page" style="background:rgba(0,0,0,.35)"><div class="popup"><div class="ph">${esc(pp["見出し（22字以内）"])}</div><div class="ps">${esc(pp["サブ（70字以内）"])}</div><span class="pb">${esc(pp["ボタン"])}</span></div></div></div>`
+      + `<h3>設定・条件</h3>` + kv([["見出し",`${pp["字数"]}字（22字以内）`],["友だち追加先",pp["友だち追加先（流入経路）"]],["出し方",pp["出し方"]],["表示条件",pp["表示条件"]]])
+      + notes([{level:"info", text:`KPI：${(KPI.find(k=>k["段階"]==="ポップアップ")||{})["指標"]||""}（${(KPI.find(k=>k["段階"]==="ポップアップ")||{})["計算"]||""}）`}]) + `</div>`;
+  }
+  if(n.type==="add"){
+    const r = n.E.route;
+    return head("LINE","--line","友だち追加",r["流入経路名"]||"")
+      + `<h3>設定・条件</h3>` + kv([["付けるタグ",[r["付けるタグ（入口）"],r["付けるタグ（テーマ）"]].filter(Boolean).join("／")],["開始するシナリオ",r["開始するシナリオ"]],["補足",r["補足"]]])
+      + notes([{level:"info", text:`KPI：${(KPI.find(k=>k["段階"]==="友だち追加")||{})["指標"]||""}（${(KPI.find(k=>k["段階"]==="友だち追加")||{})["計算"]||""}）`}]) + `</div>`;
+  }
+  if(n.type==="diag"){
+    const qs = [...new Set(DIAG.map(r=>r["設問"]))];
+    let h = head("LINE","--line","診断 Q1〜Q4","Q1でテーマのレーンに分かれ、Q2〜Q4は差し込みの出し分けに使う");
+    h += `<h3>設問と選択肢（付くタグ）</h3><div class="chat">` + qs.map(q=>`<div class="msg"><div class="bubble">${esc(q)}</div><div class="quick">${DIAG.filter(r=>r["設問"]===q).map(r=>`<span>${esc(r["選択肢（ボタン）"])}<small>${esc(r["付けるタグ"])}</small></span>`).join("")}</div></div>`).join("") + `</div>`;
+    h += `<h3>このあと</h3>` + kv([["Q1","選んだテーマのレーンへ（ポップアップのテーマを上書き）"],["Q2〜Q4","ペルソナ・重視・悩みのタグ。段階0・1・4・5の差し込みが変わる"],["答えない","「診断なし」レーン。入口のポップアップのテーマのまま進み、段階1で ins_inv"],["KPI",`${(KPI.find(k=>k["段階"]==="段階0")||{})["指標"]||""}（${(KPI.find(k=>k["段階"]==="段階0")||{})["計算"]||""}）`]]);
+    return h + `</div>`;
+  }
+  if(n.type==="cv"){
+    const b = br("B05");
+    return head("購入（CV）","--cv","購入完了","W04") + `<div class="note info" style="margin-top:12px">どの段階からでも、購入完了ページに着いた時点でここに合流します。図では見やすさのため、各レーンの最後からつないでいます。</div>`
+      + `<h3>設定・条件</h3>` + kv([["計測",b["KUZENでの設定"]],["動き",b["動き"]],["KPI",`${(KPI.find(k=>k["段階"]==="CV")||{})["指標"]||""}（${(KPI.find(k=>k["段階"]==="CV")||{})["計算"]||""}）`]])
+      + notes([{level:"warn", text:b["この案件での扱い"]}, ...issuesFor("W04")]) + `</div>`;
+  }
+  if(n.type==="none"){
+    const st6 = stageInfo(6);
+    return head("未購入","--ghost","未購入のまま","段階6のあと") + `<h3>このあと</h3>` + kv([["配信",st6.timing],["止める条件",st6.stop],["ブロック",br("B06")["動き"]||""]]) + `</div>`;
+  }
+  if(n.type==="exit"){
+    return head("離脱","--ghost","LINEに来ない","ポップアップを閉じる・友だち追加しない") + `<h3>このあと</h3>` + kv(ENTRIES.map(E=>[E.pp["ポップアップID"], String(E.pp["表示条件"]||"").split("。").slice(-1)[0]])) + `</div>`;
+  }
+  return "";
+}
+
+function select(key, keepScroll){
+  const body0 = panel.querySelector(".p-body"); const top0 = body0 ? body0.scrollTop : 0;
+  sel = N(key); draw(); if(STATE.view==="table") renderTable();
+  const n = sel;
+  panel.innerHTML = n.type==="stage" ? renderStage(n) : n.type==="stage6" ? renderStage6(n) : n.type==="entry" ? renderEntry(n) : renderCommon(n);
+  const body = panel.querySelector(".p-body"); if(body) body.scrollTop = keepScroll ? top0 : 0;
+  panel.querySelectorAll("input[data-ck]").forEach(inp=>inp.addEventListener("change", ()=>{
+    if(inp.checked) STATE.clicks.add(inp.dataset.ck); else STATE.clicks.delete(inp.dataset.ck);
+    refresh();
+  }));
+  if(!keepScroll && STATE.view==="map"){ const g = svg.querySelector(`.node[data-k="${key}"]`); if(g) g.focus({preventScroll:true}); }
+}
+
+/* ============ 絞り込みバー ============ */
+function renderFilters(){
+  const sel3 = (id, lab, q, v) => `<label for="${id}">${lab}<select id="${id}"><option value="">指定なし</option>${QOPTS(q).map(o=>`<option value="${esc(o.tag)}" ${o.tag===v?"selected":""}>${esc(o.label)}</option>`).join("")}</select></label>`;
+  const el = document.getElementById("filters");
+  const ppSel = POPUPS.length>1 ? `<label for="f-pp"><b style="color:var(--ink)">入口</b><select id="f-pp"><option value="">すべて</option>${POPUPS.map(p=>`<option value="${esc(p["ポップアップID"])}" ${p["ポップアップID"]===STATE.pp?"selected":""}>${esc(p["ポップアップID"])}（${esc(p["入口"])}・${esc(String(p["テーマ"]).split(" ")[0])}）</option>`).join("")}</select></label>` : "";
+  el.innerHTML = ppSel + `<span style="font-weight:700">診断の回答</span>` + sel3("f-p","Q2 ペルソナ","Q2",STATE.persona) + sel3("f-j","Q3 重視","Q3",STATE.jushi) + sel3("f-n","Q4 悩み","Q4",STATE.nayami)
+    + `<button id="f-reset">押したリンクをすべて外す（${STATE.clicks.size}）</button>`
+    + `<span class="views" role="group" aria-label="表示"><button id="v-map" aria-pressed="${STATE.view==="map"}">遷移図</button><button id="v-table" aria-pressed="${STATE.view==="table"}">一覧表</button></span>`;
+  const fpp = el.querySelector("#f-pp"); if(fpp) fpp.onchange = e=>{ STATE.pp=e.target.value; refresh(); };
+  el.querySelector("#f-p").onchange = e=>{ STATE.persona=e.target.value; refresh(); };
+  el.querySelector("#f-j").onchange = e=>{ STATE.jushi=e.target.value; refresh(); };
+  el.querySelector("#f-n").onchange = e=>{ STATE.nayami=e.target.value; refresh(); };
+  el.querySelector("#f-reset").onclick = ()=>{ STATE.clicks.clear(); refresh(); };
+  el.querySelector("#v-map").onclick = ()=>{ STATE.view="map"; applyView(); };
+  el.querySelector("#v-table").onclick = ()=>{ STATE.view="table"; applyView(); };
+}
+function refresh(){ renderFilters(); select(sel ? sel.key : "diag", true); }
+function applyView(){
+  document.getElementById("scroller").hidden = STATE.view!=="map";
+  document.getElementById("tablewrap").hidden = STATE.view!=="table";
+  renderFilters(); if(STATE.view==="table") renderTable();
+}
+
+/* ============ 一覧表 ============ */
+function renderTable(){
+  const rows = [];
+  SENT.forEach(s=>{
+    if(s==="6"){ rows.push({stage:"6", variant:"normal", label:"段階6 通常"}); rows.push({stage:"6", variant:"switch", label:"段階6 B04"}); }
+    else rows.push({stage:s, label:`段階${s}`});
+  });
+  let h = `<table class="mx"><thead><tr><th>段階</th>${lanes.map(l=>`<th><i style="background:var(${l.color})"></i>${esc(l.label)}</th>`).join("")}</tr></thead><tbody>`;
+  rows.forEach(r=>{
+    const info = stageInfo(r.stage);
+    h += `<tr><th>${esc(r.label)}<small>${esc(info.purpose)}／${esc(info.timing)}</small></th>`;
+    lanes.forEach(l=>{
+      const key = r.stage==="6" ? `${l.key}-6${r.variant==="normal"?"n":"s"}` : `${l.key}-${r.stage}`;
+      const n = N(key), m = n.msg;
+      const na = r.stage==="6" && (b04Applies(l) !== (r.variant==="switch"));
+      const ins = r.stage==="6" ? [] : resolved(r.stage, l).filter(x=>x.st!=="no");
+      const clicked = r.stage==="6" ? clickables("6", l, r.variant).some(it=>ck(l,it.id)) : clickedAt(r.stage, l).length>0;
+      const day = schedule(l)[r.stage].day;
+      const flag = m && m["検査"] && m["検査"]!=="OK" ? `<div class="cell-f">${esc(m["検査"])}</div>` : "";
+      h += `<td class="${sel&&sel.key===key?"sel":""}${na?" na":""}" data-k="${key}" tabindex="0">`
+        + (m ? `<div class="cell-id">${esc(m["メッセージID"])}（${day}日目）${clicked?" ✓押した":""}</div><div class="cell-b">${esc(m["ボタン"]||"—")}</div><div class="cell-d">${m["遷移先ID"]?"→ "+esc(m["遷移先ID"])+(isPostback(m)?" Flex":""):""}</div>${(changedOf(m["メッセージID"])||changedOf(m["遷移先ID"]))?`<div class="cell-f">更新</div>`:""}` : `<div class="cell-d">${r.stage==="0"?"診断結果なし":"—"}</div>`)
+        + (ins.length ? `<div class="cell-i">＋ ${ins.map(x=>esc(x.r["ID"])+(x.st==="maybe"?"？":"")).join("、")}</div>` : "")
+        + flag + `</td>`;
+    });
+    h += `</tr>`;
+  });
+  h += `</tbody></table><div class="hint">「？」は回答を指定していないため条件しだいの差し込みです。薄いセルは、今の「押した」チェックでは届かない段階6です。</div>`;
+  const wrap = document.getElementById("tablewrap");
+  const sl = wrap.scrollLeft, st = wrap.scrollTop;
+  wrap.innerHTML = h; wrap.scrollLeft = sl; wrap.scrollTop = st;
+  wrap.querySelectorAll("td[data-k]").forEach(td=>{
+    td.onclick = ()=>select(td.dataset.k);
+    td.onkeydown = e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); select(td.dataset.k); } };
+  });
+}
+
+/* ============ legend, summary, notice ============ */
+function renderLegend(){
+  document.getElementById("legend").innerHTML =
+    lanes.map(l=>`<span class="key"><i style="background:var(${l.color})"></i>${esc(l.label)}</span>`).join("")
+    + `<span class="key"><i style="background:var(--cv)"></i>購入完了</span><span class="key"><i style="border:1.5px dashed var(--ghost)"></i>B04の切り替え・離脱</span>`;
+}
+function renderSummary(){
+  const tails = nodes.filter(n=>n.type==="stage6").length;
+  document.getElementById("summary").innerHTML = [
+    ["ポップアップ", POPUPS.length],["入口の型", new Set(ENTRIES.map(e=>e.type)).size],["レーン", lanes.length+"本"],["終わり方まで", tails+"通り"],
+    ["メッセージ", MSG.length],["差し込み", INS.length],["遷移先", DEST.length]
+  ].map(([k,v])=>`<span class="chip"><b>${k}</b>${v}</span>`).join("");
+}
+function renderNotice(){
+  const items = [];
+  MSG.filter(m=>String(m["段階"])!=="0" && m["入口"]!=="全入口").forEach(m=>items.push(`${m["メッセージID"]}（段階${m["段階"]}）の入口が「${m["入口"]}」です。この図は段階1以降は入口を見ない前提で、テーマ別のレーンにしています。入口ごとに分ける必要があるか確認してください。`));
+  ENTRIES.filter(e=>!e.chain.length).forEach(e=>items.push(`${e.pp["ポップアップID"]}：メッセージシートに段階0（入口＝${e.type}、テーマ＝${e.theme}）の行がありません。`));
+  ENTRIES.filter(e=>!e.route["流入経路名"]).forEach(e=>items.push(`${e.pp["ポップアップID"]}：流入経路「${e.pp["友だち追加先（流入経路）"]}」が流入経路シートにありません。`));
+  document.getElementById("notice").innerHTML = items.length ? `<div class="banner err"><b>図の前提と合わない行があります</b><ul>${items.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+}
+function start(){
+  document.getElementById("srcname").textContent = "設計書：" + (window.__SRC_NAME || "");
+  const cs = (S("概要").find(r=>r["項目"]==="案件")||{})["内容"] || "";
+  document.getElementById("casename").textContent = cs ? cs+" " : "";
+  document.title = (cs?cs+" ":"") + "LINE後段 遷移マップ";
+  if(STATE.pp && !POPUPS.some(p=>p["ポップアップID"]===STATE.pp)) STATE.pp = "";
+  geo = build();
+  renderLegend(); renderSummary(); renderNotice(); renderFilters(); applyView();
+  sel = null; select("diag");
+}
+start();
+}
+
+/* ============ Excelの読み込み ============ */
+const REQUIRED = {
+  "ポップアップ":["ポップアップID","入口","テーマ","見出し（22字以内）","サブ（70字以内）","ボタン","友だち追加先（流入経路）"],
+  "流入経路":["流入経路名"],
+  "タグ設計":["分類","タグ","付けるタイミング"],
+  "診断アンケート":["設問","選択肢（ボタン）","付けるタグ"],
+  "シナリオ骨格":["段階","目的","タイミング","扱い"],
+  "メッセージ":["メッセージID","段階","入口","テーマ","本文（テキスト）","ボタン","遷移先ID","リンク","形式"],
+  "差し込み吹き出し":["ID","種類","送る条件（タグ）","段階","本文"],
+  "遷移先コンテンツ":["ID","コンテンツ","作り方","中身（下書き）"],
+  "分岐":["分岐ID","きっかけ","動き","この案件での扱い"]
+};
+const STORE_KEY = "line-journey-map:v1";
+const norm = v => String(v ?? "").replace(/\r\n/g,"\n").trim();
+
+// 絵文字が &#128161; のような数値参照で保存されたExcelでも、絵文字が消えないように直してから読む
+function fixAstralRefs(buf){
+  try{
+    const cfb = XLSX.CFB.read(new Uint8Array(buf), {type:"array"});
+    let touched = false;
+    const dec = new TextDecoder("utf-8"), enc = new TextEncoder();
+    cfb.FileIndex.forEach((fi, i)=>{
+      if(!/\.xml$/i.test(cfb.FullPaths[i]) || !fi.content || !fi.content.length) return;
+      const s = dec.decode(fi.content);
+      if(!/&#(x[0-9a-f]{5,}|\d{5,});/i.test(s)) return;
+      const r = s.replace(/&#(x[0-9a-f]+|\d+);/gi, (m, n)=>{
+        const cp = n[0].toLowerCase()==="x" ? parseInt(n.slice(1),16) : parseInt(n,10);
+        return cp > 0xFFFF ? String.fromCodePoint(cp) : m;
+      });
+      if(r !== s){ fi.content = enc.encode(r); touched = true; }
+    });
+    return touched ? XLSX.CFB.write(cfb, {fileType:"zip", type:"array"}) : buf;
+  }catch(_){ return buf; }
+}
+function workbookToData(wb){
+  const out = {};
+  wb.SheetNames.forEach(name=>{
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:"", raw:true, blankrows:false});
+    if(!rows.length){ out[name] = []; return; }
+    const hdr = rows[0].map(h=>String(h ?? "").trim());
+    out[name] = rows.slice(1).filter(r=>r.some(v=>norm(v)!=="")).map(r=>{
+      const o = {}; hdr.forEach((h,i)=>{ if(h) o[h] = typeof r[i]==="string" ? r[i].replace(/\r\n/g,"\n") : (r[i] ?? ""); }); return o;
+    });
+  });
+  return out;
+}
+function validate(d){
+  const miss = [];
+  Object.entries(REQUIRED).forEach(([s, cols])=>{
+    if(!d[s]) { miss.push(`シート「${s}」がない`); return; }
+    if(!d[s].length) { miss.push(`シート「${s}」に行がない`); return; }
+    const have = new Set(Object.keys(d[s][0]));
+    const lack = cols.filter(c=>!have.has(c));
+    if(lack.length) miss.push(`シート「${s}」に列がない：${lack.join("、")}`);
+  });
+  return miss;
+}
+function diffData(a, b, fromName, toName){
+  const specs = [["メッセージ","メッセージID"],["差し込み吹き出し","ID"],["遷移先コンテンツ","ID"],["ポップアップ","ポップアップID"],["流入経路","流入経路名"],["分岐","分岐ID"],["診断アンケート",r=>r["設問"]+"｜"+r["選択肢（ボタン）"]],["シナリオ骨格","段階"],["タグ設計","タグ"]];
+  const res = {changed:{}, items:[], from:fromName, to:toName};
+  specs.forEach(([s, key])=>{
+    const kf = typeof key==="function" ? key : r=>norm(r[key]);
+    const A = new Map((a[s]||[]).map(r=>[kf(r), r])), B = new Map((b[s]||[]).map(r=>[kf(r), r]));
+    B.forEach((r,k)=>{
+      const o = A.get(k);
+      if(!o){ res.changed[k] = {added:true}; res.items.push({sheet:s, id:k, text:"追加"}); return; }
+      const fields = Object.keys(r).filter(f=>norm(o[f])!==norm(r[f])).map(f=>({name:f, old:norm(o[f]), now:norm(r[f])}));
+      if(fields.length){ res.changed[k] = {fields}; res.items.push({sheet:s, id:k, text:fields.map(f=>f.name).join("、")}); }
+    });
+    A.forEach((r,k)=>{ if(!B.has(k)) res.items.push({sheet:s, id:k, text:"削除"}); });
+  });
+  return res;
+}
+function showBanner(err){
+  const el = document.getElementById("banner");
+  if(err){ el.innerHTML = `<div class="banner err">${err}</div>`; return; }
+  if(!DIFF.from){ el.innerHTML = ""; return; }
+  if(!DIFF.items.length){ el.innerHTML = `<div class="banner">${esc0(DIFF.from)} から変更はありません。</div>`; return; }
+  const bySheet = {};
+  DIFF.items.forEach(it=>{ (bySheet[it.sheet] = bySheet[it.sheet] || []).push(it); });
+  const head = Object.entries(bySheet).map(([s,l])=>`${s} ${l.length}件`).join("、");
+  el.innerHTML = `<details class="banner"><summary>${esc0(DIFF.from)} → ${esc0(DIFF.to)} の変更：${esc0(head)}</summary>
+    <ul>${DIFF.items.map(it=>`<li><b>${esc0(it.id)}</b>　<small>${esc0(it.sheet)}</small>　${esc0(it.text)}</li>`).join("")}</ul>
+    <small>変わったノードには「更新」が付き、パネルに前後の内容が出ます。</small></details>`;
+}
+const esc0 = s => String(s ?? "").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function useData(data, name, base, baseName){
+  DATA = data; window.__SRC_NAME = name;
+  DIFF = base ? diffData(base, data, baseName, name) : {changed:{}, items:[], from:"", to:""};
+  boot(); showBanner();
+  document.getElementById("btn-reset").hidden = (name === EMBED.name);
+}
+document.getElementById("btn-load").onclick = ()=>document.getElementById("file").click();
+document.getElementById("file").onchange = async e=>{
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  if(typeof XLSX === "undefined"){ showBanner("Excelを読むための部品が読み込めませんでした。ネットワークにつないだ状態でページを開き直してください。"); return; }
+  try{
+    const wb = XLSX.read(fixAstralRefs(await f.arrayBuffer()), {type:"array"});
+    const d = workbookToData(wb);
+    const miss = validate(d);
+    if(miss.length){ showBanner(`「${esc0(f.name)}」は読み込めませんでした。今の表示はそのままです。<ul>${miss.map(m=>`<li>${esc0(m)}</li>`).join("")}</ul>`); return; }
+    const prev = DATA, prevName = window.__SRC_NAME;
+    useData(d, f.name, prev, prevName);
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify({name:f.name, data:d})); }catch(_){}
+  }catch(err){
+    showBanner(`「${esc0(f.name)}」を開けませんでした（${esc0(err.message||err)}）。.xlsx 形式か確かめてください。今の表示はそのままです。`);
+  }
+};
+document.getElementById("btn-reset").onclick = ()=>{
+  try{ localStorage.removeItem(STORE_KEY); }catch(_){}
+  useData(EMBED.data, EMBED.name, EMBED_PREV.data, EMBED_PREV.name);
+};
+(function init(){
+  let saved = null;
+  try{ const s = localStorage.getItem(STORE_KEY); if(s) saved = JSON.parse(s); }catch(_){ saved = null; }
+  if(saved && saved.data && !validate(saved.data).length) useData(saved.data, saved.name, EMBED.data, EMBED.name);
+  else useData(EMBED.data, EMBED.name, EMBED_PREV.data, EMBED_PREV.name);
+})();
+</script>
+</body>
+</html>
