@@ -4,10 +4,12 @@
   python line_post.py build 前段.json 選択.tsv 設定フォルダ 出力.xlsx
   python line_post.py check 前段.json 選択.tsv 設定フォルダ   ← 検査だけ（NGがあれば終了コード1）
 
-入力は前段の .json と選択TSVだけ（2026.11.30l〜）。LPのパーツ・事実・言い方・禁止語は .json から読む。
+入力は前段の .json と選択TSVだけ（2026.11.30l〜）。LPのパーツ・事実・言い方・禁止語・トーン（2026.11.30p〜）は .json から読む。
 事業者側DB（--bdb）・strategy/add は読まない（--bdb を付けても使わない）。
 """
 import csv, json, os, re, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import tone as TONE
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -92,6 +94,7 @@ class Model:
         self.facts = self.d.get('事実', [])
         self.wording = self.d.get('言い方', [])
         self.ng_case = self.d.get('禁止語', [])
+        self.tone = self.d.get('トーン', [])
         self.slot_sel = {r['ID']: r for r in by('差し込み')}
         self.link_sel = {r['ID']: r for r in by('遷移先')}
         self.gap_memo = {g['ID']: (g['メモ'].split('｜', 1)[1].strip() if '｜' in g['メモ'] else '') for g in by('不足')}
@@ -367,6 +370,16 @@ class Model:
         for c in self.cont.values():
             res = self.text_check(c['中身'])
             if res.startswith('NG'): chk(f"遷移先 {c['ID']} の表現", False, res)
+        # トーン（前段 .json の トーン＝strategy/add の tone の LINE の行）
+        if 'トーン' not in self.d:
+            chk('前段の .json にトーンがある', False, '前段を lmkit 2026.11.30p 以降で --case を付けて作り直すとトーンを読む', '警告')
+        elif not self.tone:
+            chk('前段の .json にトーンがある', False, 'トーンの行が0（strategy/add の tone に LINE の行がない）', '警告')
+        else:
+            txt = [(x.get('本文ID') or x.get('ID'), 'メッセージ', x['本文']) for x in self.texts + self.ins]
+            txt += [(f"遷移先 {c['ID']}", '遷移先', c['中身']) for c in self.cont.values()]
+            for name, lv, msg in TONE.check(txt, self.tone):
+                C.append((name, {'注意': '警告'}.get(lv, lv), msg))
         # 言い方（前段 .json の 言い方。採用シナリオのテーマが対象のもの）
         for w in self.wording:
             for x in re.findall(r'([^（、。／]+?)は使わない', w['言い方']):
@@ -436,7 +449,7 @@ def build(argv, write=True):
     sc = M.scen; st0 = M.stages(sc[0]) if sc else []
     blanks = sorted({b for x in T + M.ins + list(M.cont.values()) for b in split_list(M.R.get('空欄の印', '')) if b.strip('【】') in (x.get('本文') or x.get('中身') or '')})
     summ = [
-        ('案件', M.case), ('元の前段', M.js), ('元の選択', M.selp), ('前段から受け取ったもの', f"LPのパーツ{len(M.parts)}・事実{len(M.facts)}・言い方{len(M.wording)}・禁止語{len(M.ng_case)}（事業者側DB・strategy/add は読まない）"),
+        ('案件', M.case), ('元の前段', M.js), ('元の選択', M.selp), ('前段から受け取ったもの', f"LPのパーツ{len(M.parts)}・事実{len(M.facts)}・言い方{len(M.wording)}・禁止語{len(M.ng_case)}・トーン{len(M.tone)}（事業者側DB・strategy/add は読まない）"),
         ('目的', 'LP→離脱時のポップアップ→LINE友だち追加→友だち特典（診断・Q&Aなど）→シナリオ→LP→購入。流入元は分からないので、ポップアップのテーマと診断の回答で出し分ける'),
         ('分岐の軸', f"シナリオのテーマ（{'・'.join(sc)}）×入口。診断でペルソナ・重視・悩みのタグを足し、差し込み吹き出しで中身を変える"),
         ('規模', f"ポップアップ{len(M.pop)}・メッセージ{len(T)}・差し込み{len(M.ins)}・遷移先{len({x.get('遷移先') for x in T + M.ins if x.get('遷移先')})}"),
@@ -608,11 +621,16 @@ def build(argv, write=True):
     rows = [(w, '効能・安全性・比較の断定のおそれ（共通）') for w in split_list(M.R.get('NG語', ''))]
     rows += [(x['語'], f"案件の禁止語：{x['理由']}（出典：{x['出典']}）") for x in M.ng_case]
     rows += [(w['ID'], f"言い方（対象 {w['対象']}）：{w['言い方']}（出典：{w['出典']}）") for w in M.wording]
+    rows += [(t['ID'], f"トーン（{t['項目']}・{t['扱い']}）：{t['トーン']}" + (f"｜検査語：{'・'.join(t['検査語'])}" if t['検査語'] else '') + f"（出典：{t['出典']}）") for t in M.tone]
     rows += [('数字', '本文の数字（円・枚・着・日・hPa・%・cm・名）は事実の一覧にあるものだけ。事実の一覧は下の行')]
     rows += [(f"事実：{f['項目']}", f"{f['値']}（{f.get('注記', '')}／{f.get('元', '')}）") for f in M.facts]
     rows += [('hPa', '数値は測定条件とあわせて示す'), ('補整', '「着用中の補整」の注記を同じ文か直後に付ける'), ('取得する情報', '診断の前に利用目的を表示する：' + M.R.get('診断の前の表示', ''))]
     rows += [(b, '配信前に埋める') for b in split_list(M.R.get('空欄の印', ''))]
     sheet('表現チェック', ['語', '理由'], rows, [24, 70])
+    # トーン
+    if M.tone:
+        tc, tr = TONE.sheet_rows(M.tone)
+        sheet('トーン', tc, tr, [6, 14, 10, 60, 40, 16, 10, 8, 20, 30, 20])
     # 確認事項
     rows = []
     for x in T + M.ins + list(M.cont.values()):

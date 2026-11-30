@@ -1,7 +1,7 @@
 # 工程07 LINE（CRM）前段：施策機会DB・照合・共通ブリーフ → 遷移図のデータ（テーマ・入口・診断・段階0〜6・分岐）と前段のExcel
 # 使い方:
 #   python line_pre.py build 施策機会DB.xlsx 照合_訴求.xlsx 共通ブリーフ.xlsx ペルソナCEP.xlsx 設定フォルダ 出力.xlsx [--bdb 事業者側DB.xlsx] [--strategy strategy_channel_*.tsv] [--case 案件フォルダ]
-#       --case があれば strategy/add の LINE 向けの行（offer・price・wording）を読む
+#       --case があれば strategy/add の LINE 向けの行（offer・price・wording・tone）を読む（tone＝LPのトーン、2026.11.30p〜）
 #       → 出力.xlsx と 出力.json（遷移図のデータ）
 #   python line_pre.py page 出力.json 遷移図.html          ← page_template.html にデータを入れる
 #   python line_pre.py check 出力.json 選択.tsv            ← 遷移図で書き出した選択TSVの検査
@@ -311,6 +311,11 @@ def build(argv):
         SC2 = pd.read_csv(STRAT, sep='\t', dtype=str).fillna('')
         for _, r in SC2[SC2['施策'].str.contains('LINE')].iterrows():
             wording.append({'ID': f"割当 {s(r.get('施策機会ID', ''))}", '対象': s(r.get('theme_id', '')), '言い方': s(r.get('言い方', '')), '出典': os.path.basename(STRAT)})
+    tone = []
+    if CASE:
+        import tone as TONE
+        tone, tw = TONE.load(CASE, 'LINE')
+        warn += [f'トーン：{x}' for x in tw]
     NGT = read_tsv(os.path.join(CONF, 'line_ng.tsv'))
     ngs = [{'語': s(r['語']), '理由': s(r.get('理由', '')), '出典': s(r.get('出典', ''))} for _, r in NGT.iterrows()] if len(NGT) else []
     for n_ in ngs:
@@ -366,7 +371,7 @@ def build(argv):
             '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '使わない対応': s(RU.get('使わない対応', 'この条件は使わない')), 'メモを採用する対応': s(RU.get('メモを採用する対応', 'メモ欄を採用する')), '入口の流れ': dict(x.split('=', 1) for x in sp(RU.get('入口の流れ', ''))), '条件0件を警告する段階': [int(x) for x in sp(RU.get('条件0件を警告する段階', '3／4／5'))], '段階': STAGES, '分岐': BR, '診断': diag,
             'テーマ': themes, 'ページ': pages, '不採用の対応': SKIP_ACT, '購入系のページ': BUY_PG, '充足判定': GP.to_dict('records'), '警告': warn,
             '差し込みの枠': slots, '遷移先の種類': LINKV, 'LPのパーツ': parts, '自社LP': own_lp, '診断の候補': {'Q3': cand3, 'Q4': cand4},
-            '事実': facts, '言い方': wording, '禁止語': ngs, '表現の材料': notes}
+            '事実': facts, '言い方': wording, '禁止語': ngs, '表現の材料': notes, 'トーン': tone}
     with open(os.path.splitext(OUT)[0] + '.json', 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
 
@@ -410,6 +415,10 @@ def build(argv):
         pd.DataFrame(facts, columns=['項目', '値', '注記', '出典', '原文', '元']).to_excel(w, '事実の一覧', index=False)
         pd.DataFrame(wording, columns=['ID', '対象', '言い方', '出典']).to_excel(w, '言い方', index=False)
         pd.DataFrame(ngs, columns=['語', '理由', '出典']).to_excel(w, '禁止語', index=False)
+        if CASE:
+            import tone as TONE
+            tc, tr = TONE.sheet_rows(tone)
+            pd.DataFrame(tr, columns=tc).to_excel(w, 'トーン', index=False)
         pd.DataFrame({'表現の材料': notes}).to_excel(w, '表現の材料', index=False)
         pd.DataFrame(BR).to_excel(w, '分岐', index=False)
         pd.DataFrame(pages, columns=['ページID', 'URL', '種類', 'テーマID', 'メモ']).to_excel(w, 'ページ', index=False)

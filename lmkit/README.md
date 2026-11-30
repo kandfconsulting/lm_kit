@@ -14,9 +14,17 @@
 - channel/line/line_pre.py（工程07 LINE・前段）：build（LINE前段.xlsx と遷移図のデータ .json）／page（遷移図 HTML。テンプレートは page_template.html）／check（遷移図で書き出した選択TSVの検査）。設定の雛形は channel/line/conf_template（line_rules.tsv・line_text.tsv・lp_pages.tsv）。仕様は docs/07_line_前段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
+- channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30o の版（正本）
+## 2026.11.30p の版（正本）
+- LPのトーンを足した（docs/07_トーン_仕様.md）。追加データの新しい種類 tone（台帳の 効く先 は空、使う施策は SEM／SEO／LP・LPO／SNS・Display／LINE、必須の列 項目・扱い・トーン）。扱い＝取り入れる（人が確認）／言い換える（検査語の当たり＝注意）／使わない（NG）。任意の列で 施策・範囲（例：見出し）・検査語（特別な語：絵文字）を絞れる。雛形は strategy/conf_template/add（types.tsv に tone、tone_20260110.tsv は架空の例）。
+- 共通の部品 channel/tone.py（load・check・sheet_rows・show）。
+- 検索広告・後段（sem_post.py）：どのモードも `--case <案件フォルダ>` で SEM の行を読む。sheet の記入用mdにトーン、build に「トーン」「トーンの検査」シートと検査の1行、check にトーンの検査。広告文（見送りを除く）とアセットが対象。
+- LINE：前段（line_pre.py）の `--case` で LINE の行を .json の トーン と前段xlsxの「トーン」シートに入れる。後段（line_post.py）は .json の トーン で本文・差し込み・遷移先を検査し（NG／警告／人が確認）、「トーン」シートと表現チェックの行、概要の受け取ったものに件数。.json にトーンがなければ警告1行。
+- 確認：試行の案件で、--case なしの sem_post.py build の出力は前の版と全シート一致。--case ありは「トーン」「トーンの検査」と検査の1行が増えるだけ。広告文に「！」（見出し）と「ダイエット」を入れた写しで、TN05＝NG（説明文の「！」は範囲外で当たらない）、TN16＝注意。line_pre.py build（--case）の .json は前の版（30o、20261130j）と トーン のキー以外一致、line_pre.py check NG0。line_post.py の出力は前の版と比べ「トーン」シートと 概要・表現チェック・検査 のトーンの行だけが増える（NG0・警告+1＝言い換えるの当たり）。
+
+## 2026.11.30o の版
 - LINE・前段・後段：足りない情報の対応に「メモ欄を採用する」を足した（conf_template の line_rules.tsv の 対応_<種類> の最後と メモを採用する対応）。選ぶとメモ欄に書いた対応をそのまま後段に渡す。メモが空なら遷移図に警告・line_pre.py check でNG・line_post.py でNG。後段は、メモの対応を確認事項（不足（メモ欄の対応を採用））とLPの不足（LINEで補うこと＝メモの対応）に出し、検査に「人が確認」で出す。
 - 確認：試行の案件で、遷移図で C01_K2 を「メモ欄を採用する」にしてメモが空→警告・check NG、メモを書く→NGなし。後段で同じ行を足して build（メモあり NG0・人が確認1、メモなし NG1）。今の選択では前段 check・後段 check ともNG0で、後段の出力は前の版（30n）と同じ。
 

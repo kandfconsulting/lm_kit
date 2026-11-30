@@ -3,11 +3,19 @@
 #   python sem_post.py sheet SEM前段.xlsx 設定フォルダ 出力.md      ← 記入用（ad_text.tsv・test_text.tsv を書く前）
 #   python sem_post.py check SEM前段.xlsx 設定フォルダ             ← 広告文の検査だけ（画面に出す）
 #   python sem_post.py build SEM前段.xlsx 設定フォルダ 出力.xlsx    ← 設計のxlsxと入稿用CSV（出力.xlsx と同じフォルダの upload/）
+#   どのモードも [--case 案件フォルダ] を付けると strategy/add の tone（LPのトーン、SEM の行）を読み、広告文・アセットを検査する（2026.11.30p〜）
 # 設定フォルダ（雛形は conf_template）：post_rules.tsv／business.tsv／lp.tsv／brands.tsv（p2/conf の写し）
 #   ／negatives.tsv（共通の除外語。Claudeが案を書く）／ad_text.tsv・test_text.tsv（Claudeが書く）
 # 既存アカウントの改善は扱わない（別の仕様）。仕様：docs/07_sem_後段_仕様.md
 import sys, os, re, csv, unicodedata, pandas as pd
 
+ARGV = sys.argv[:]
+CASE = None
+if '--case' in ARGV:
+    i = ARGV.index('--case'); CASE = ARGV[i + 1]; del ARGV[i:i + 2]
+sys.argv = ARGV
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import tone as TONE
 mode = sys.argv[1]; PRE, CONF = sys.argv[2:4]; OUT = sys.argv[4] if len(sys.argv) > 4 else ''
 s = lambda v: '' if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip()
 sp = lambda v: [w for w in re.split('[／/]', s(v)) if w]
@@ -277,16 +285,35 @@ def chk_assets():
     return out
 ASCHK = pd.DataFrame(chk_assets(), columns=['種類', '検査', '結果', '判定'])
 
+# ---------- 07-9d トーン（strategy/add の tone、SEM の行） ----------
+TN, TN_WARN = TONE.load(CASE, 'SEM') if CASE else ([], [])
+live_g = set(T.loc[T['状態'] != '見送り', '広告グループ候補ID'])
+TXT = [(f"{r['広告グループID']} {r['種類']}「{r['文']}」", r['種類'], r['文']) for _, r in AT.iterrows() if r['広告グループID'] in live_g] if len(AT) else []
+if len(AS):
+    for _, r in AS.iterrows():
+        for c in ('文', '説明1', '説明2'):
+            if s(r.get(c, '')): TXT.append((f"アセット {r['種類']}「{s(r[c])}」", f"アセット {r['種類']}", s(r[c])))
+TNCHK = pd.DataFrame(TONE.check(TXT, TN), columns=['検査', '判定', '結果'])
+
 if mode == 'check':
     ng = ADCHK[ADCHK['判定'] == 'NG']
     print(ng.to_string() if len(ng) else '広告文の検査：NGなし')
     na = ASCHK[ASCHK['判定'] == 'NG']
-    print(na.to_string() if len(na) else 'アセットの検査：NGなし'); sys.exit()
+    print(na.to_string() if len(na) else 'アセットの検査：NGなし')
+    if CASE:
+        nt = TNCHK[TNCHK['判定'].isin(['NG', '注意'])]
+        print(f"トーンの検査（{len(TN)}行）：" + ('NG・注意なし' if not len(nt) else '\n' + nt.to_string()))
+        for w_ in TN_WARN: print('警告：' + w_)
+    sys.exit()
 
 if mode == 'sheet':
     out = ['# 記入：ad_text.tsv（広告文）と test_text.tsv（テストの仮説）', '',
            f'見出し{H_MIN}〜{H_MAX}本（半角{H_LEN}＝全角{H_LEN//2}）・説明文{D_MIN}〜{D_MAX}本（全角{D_LEN//2}）・パス2つ（全角{P_LEN//2}）。根拠は訴求の番号（例 S01#1）か LP:パーツ番号 か 定型。',
            '禁止語：' + '・'.join(BAN), '他社名は全キャンペーンで使わない。No.1は使わない。', '']
+    if TN:
+        out += ['## LPのトーン（strategy/add の tone。広告文はこの調子で書く）', '']
+        out += [f"- {t['ID']} {t['項目']}（{t['扱い']}）：{t['トーン']}" + (f"｜LPの例：{t['LPの例']}" if t['LPの例'] else '') + (f"｜検査語：{'・'.join(t['検査語'])}" + (f"（範囲：{t['範囲']}）" if t['範囲'] else '') if t['検査語'] else '') for t in TN]
+        out += ['']
     for _, r in T.iterrows():
         top = R[R['広告グループ候補ID'] == r['広告グループ候補ID']].drop_duplicates('NO').head(5)['KW'].tolist() if len(R) else []
         out += [f"## {r['広告グループ候補ID']}｜{r['広告グループ名']}（{r['キャンペーン名']}・{r['状態']}）",
@@ -403,6 +430,9 @@ chk.append(('除外語が登録KWを止めない', f'{stop}件（調整：{len(C
 ng_ad = ADCHK[ADCHK['判定'] == 'NG']
 chk.append(('広告文の検査', f"NG {len(ng_ad)}件・注意 {(ADCHK['判定']=='注意').sum()}件", 'OK' if len(ng_ad) == 0 else 'NG'))
 ng_as = ASCHK[ASCHK['判定'] == 'NG']
+if CASE:
+    tn_ng = (TNCHK['判定'] == 'NG').sum()
+    chk.append(('トーンの検査（strategy/add の tone）', f"読んだ行 {len(TN)}・NG {tn_ng}件・注意 {(TNCHK['判定']=='注意').sum()}件・人が確認 {(TNCHK['判定']=='人が確認').sum()}件" + ('｜' + '／'.join(TN_WARN) if TN_WARN else ''), 'OK' if tn_ng == 0 and TN else ('NG' if tn_ng else '注意')))
 chk.append(('アセットの検査', f"NG {len(ng_as)}件・見送り {(ASCHK['判定']=='見送り').sum()}件", 'OK' if len(ng_as) == 0 and len(AS) else ('要記入' if not len(AS) else 'NG')))
 noad = [g for g in act['広告グループ候補ID'] if len(AT) == 0 or (AT['広告グループID'] == g).sum() == 0]
 chk.append(('広告文のない広告グループ', '／'.join(noad) or 'なし', 'OK' if not noad else 'NG'))
@@ -460,6 +490,10 @@ with pd.ExcelWriter(OUT, engine='openpyxl') as w:
     ADCHK.to_excel(w, '広告文の検査', index=False)
     (AS.assign(**{'文字数（半角換算）': AS['文'].map(width)}) if len(AS) else AS).to_excel(w, 'アセット', index=False)
     ASCHK.to_excel(w, 'アセットの検査', index=False)
+    if CASE:
+        tc, tr = TONE.sheet_rows(TN)
+        pd.DataFrame(tr, columns=tc).to_excel(w, 'トーン', index=False)
+        TNCHK.to_excel(w, 'トーンの検査', index=False)
     TP.to_excel(w, 'テスト計画', index=False)
     REQ.to_excel(w, '事業者への入力依頼', index=False)
     pd.DataFrame([(k, v) for k, v in RU.items()], columns=['項目', '値']).to_excel(w, '後段のルール', index=False)
