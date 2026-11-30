@@ -246,7 +246,7 @@ def build(argv):
     for w in warn: chk.append(('警告', w, '注意'))
 
     data = {'案件': os.path.splitext(os.path.basename(OUT))[0], 'ニーズの基準': f"最大のテーマ規模（{int(maxsc):,}）＝100",
-            '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '使わない対応': s(RU.get('使わない対応', 'この条件は使わない')), '段階': STAGES, '分岐': BR, '診断': diag,
+            '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '使わない対応': s(RU.get('使わない対応', 'この条件は使わない')), '入口の流れ': dict(x.split('=', 1) for x in sp(RU.get('入口の流れ', ''))), '条件0件を警告する段階': [int(x) for x in sp(RU.get('条件0件を警告する段階', '3／4／5'))], '段階': STAGES, '分岐': BR, '診断': diag,
             'テーマ': themes, 'ページ': pages, '不採用の対応': SKIP_ACT, '購入系のページ': BUY_PG, '充足判定': GP.to_dict('records'), '警告': warn}
     with open(os.path.splitext(OUT)[0] + '.json', 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)

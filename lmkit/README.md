@@ -15,7 +15,11 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30f の版（正本）
+## 2026.11.30g の版（正本）
+- LINE・前段：①遷移図の上の流れの「診断」を「友だち特典」にし、選んだポップアップの入口ごとの流れ（line_rules の 入口の流れ）を内訳に出す。選択TSVに 種類＝入口の流れ。②段階3〜5（line_rules の 条件0件を警告する段階）で使える条件が0件のカードを警告（背景・表示・上部の警告・不採用ボタン・選択TSVのメモ）。
+- 確認：試行の案件で build・page・check（既定で0件のカード6枚、対応の変更・不採用で外れる、NGなし）。ブラウザのエラー0、横はみ出しなし。
+
+## 2026.11.30f の版
 - LINE・前段：診断で使わない語を性別の表現だけにした（conf_template の line_rules.tsv の 診断で使わない語＝女性・男性など。妊娠・産後などは使ってよい）。表示の文言を合わせた。
 - 確認：試行の案件で build・page・check（C06・P2が選択肢に戻り、Q3は2つで出す、NGなし）。ブラウザのエラー0。
 
