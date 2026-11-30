@@ -10,12 +10,19 @@
 - opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
+- channel/line/line_post.py（工程07 LINE・後段）：build（KUZENの設計シート LINE後段.xlsx）／check（検査だけ）。設定の雛形は channel/line/conf_template/line_post_*.tsv。仕様は docs/07_line_後段_仕様.md
 - channel/line/line_pre.py（工程07 LINE・前段）：build（LINE前段.xlsx と遷移図のデータ .json）／page（遷移図 HTML。テンプレートは page_template.html）／check（遷移図で書き出した選択TSVの検査）。設定の雛形は channel/line/conf_template（line_rules.tsv・line_text.tsv・lp_pages.tsv）。仕様は docs/07_line_前段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30g の版（正本）
+## 2026.11.30h の版（正本）
+- LINE・後段を新しく作った：channel/line/line_post.py（build／check）、雛形 conf_template/line_post_*.tsv、仕様 docs/07_line_後段_仕様.md。シート構成は参考事例（KUZENの設計シート）に合わせ、流入元が分かる前提のもの（広告グループ→入口）だけ外した。診断は参考事例の型（Q1 テーマ／Q2 ペルソナ／Q3 重視→段階4の差し込み／Q4 悩み→段階1の差し込み）。前段の Q2（副テーマ）・Q4（選び方）は後段では使わない（警告）。
+- 検査に「分岐が動くか」を入れた：B01・B04の判定より前の段階にボタンがあるか、診断の各選択肢のタグに使い道（差し込み）があるか、差し込みの段階が採用か、遷移先・URL・LPアンカー・UTM、診断の前の利用目的、NG語（共通＋案件）、hPaの測定条件、補整の注記。
+- 確認：試行の案件で build・check（NG0）。わざと壊した設定（段階1・2のボタンを外す、悩みの差し込みを消す、NG語を入れる）で3件ともNGになることを確かめた。line_pre.py は変えていない（前段の出力は前の版と同じ）。
+- 残り：前段（line_pre.py）の診断はまだ前の型（Q2 副テーマ・Q4 選び方）。次に前段を直すときに参考事例の型にそろえる。
+
+## 2026.11.30g の版
 - LINE・前段：①遷移図の上の流れの「診断」を「友だち特典」にし、選んだポップアップの入口ごとの流れ（line_rules の 入口の流れ）を内訳に出す。選択TSVに 種類＝入口の流れ。②段階3〜5（line_rules の 条件0件を警告する段階）で使える条件が0件のカードを警告（背景・表示・上部の警告・不採用ボタン・選択TSVのメモ）。
 - 確認：試行の案件で build・page・check（既定で0件のカード6枚、対応の変更・不採用で外れる、NGなし）。ブラウザのエラー0、横はみ出しなし。
 
