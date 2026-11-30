@@ -59,7 +59,7 @@ def build(argv):
     def ltxt(i): return s(LT.loc[i]['診断の選択肢']) if len(LT) and i in LT.index and '診断の選択肢' in LT.columns else ''
     def opt_(i, txt):
         bad = [w for w in SENS if w in txt]
-        return {'ID': i, '文': txt, '使わない理由': ('センシティブな語：' + '・'.join(bad)) if bad else ''}
+        return {'ID': i, '文': txt, '使わない理由': ('性別の語：' + '・'.join(bad)) if bad else ''}
     LPG = read_tsv(os.path.join(CONF, 'lp_pages.tsv'))
 
     O = pd.read_excel(OPP, sheet_name='施策機会一覧').fillna('')
@@ -206,7 +206,7 @@ def build(argv):
             {'設問': 'Q4 選ぶときに気になること', 'タグ': '重視', '選択肢': [opt_(t['テーマID'], t['テーマ名']) for t in themes if t['種別'] not in ('CEP', 'カテゴリ全般', '手段')], '元': '選び方のテーマ'}]
 
     nsens = [f"{q['設問'][:2]}-{o['ID']}" for q in diag for o in q['選択肢'] if o['使わない理由']]
-    if nsens: warn.append('診断で使わない選択肢（性別・センシティブな語）：' + '・'.join(dict.fromkeys(nsens)))
+    if nsens: warn.append('診断で使わない選択肢（性別の語）：' + '・'.join(dict.fromkeys(nsens)))
 
     # 充足判定
     unk = UN[UN['区分'].astype(str).str.contains('要確認')] if len(UN) else UN
@@ -269,7 +269,7 @@ def build(argv):
             ('リンク先', '今のLP（LP対応が受けられる）／新規（LINE内のカード）'),
             ('ポップアップとシナリオ', 'ポップアップのテーマ＝クリエイティブを作るテーマ。シナリオのテーマ＝診断Q1・Q2の選択肢になり、段階0〜6を送るテーマ。1対1ではない。ポップアップのテーマはシナリオに含める（診断に答えない人はポップアップのテーマのシナリオへ）'),
             ('不足', '採用したシナリオ・段階で、ページ・コンテンツがない条件／自社の情報が不明な条件／オファー・価格が弱みの条件／未確定のURL／友だち限定特典の中身。対応（既定は先頭）とメモを選択TSVで後段に渡す'),
-            ('診断で使わない選択肢', '性別やセンシティブな表現（line_rules の 診断で使わない語）を含む選択肢は使わない。選択肢の文は line_text.tsv の 診断の選択肢（テーマID・ペルソナID）で中立に書き直せる'),
+            ('診断で使わない選択肢', '性別の表現（line_rules の 診断で使わない語）を含む選択肢は使わない。選択肢の文は line_text.tsv の 診断の選択肢（テーマID・ペルソナID）で中立に書き直せる'),
             ('診断のスキップ', '選べる選択肢が1つ以下の設問は出さずに次の設問へ進む（1つのときはそのタグを自動で付ける）。選択TSVの 種類＝設問の扱い で後段に渡す'),
             ('不採用の段階', '送らない。対応（既定：次の段階へ進む）とメモを選択TSVで後段に渡す。残りの段階は友だち追加からの日数のまま。段階0は不採用にできない'),
             ('選択TSV', '遷移図で書き出す。列：種類・ID・採用・値・メモ。後段はこれだけを読む')]
@@ -315,7 +315,7 @@ def check(argv):
     q1 = S[(S['種類'] == '設問') & S['ID'].str.startswith('Q1-') & (S['採用'] == '○')]
     sens = {f"{q['設問'][:2]}-{o['ID']}" for q in d['診断'] for o in q['選択肢'] if o.get('使わない理由')}
     bads = S[(S['種類'] == '設問') & S['ID'].isin(sens) & (S['採用'] == '○')]
-    if len(bads): ng.append('センシティブな選択肢を使っている：' + '・'.join(bads['ID']))
+    if len(bads): ng.append('性別の語を含む選択肢を使っている：' + '・'.join(bads['ID']))
     qh = S[S['種類'] == '設問の扱い']
     for _, r in qh.iterrows():
         n = int((S['種類'] == '設問').__and__(S['ID'].str.startswith(r['ID'] + '-')).__and__(S['採用'] == '○').sum())
