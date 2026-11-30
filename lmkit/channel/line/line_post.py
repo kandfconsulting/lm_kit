@@ -94,6 +94,7 @@ class Model:
         self.ng_case = self.d.get('禁止語', [])
         self.slot_sel = {r['ID']: r for r in by('差し込み')}
         self.link_sel = {r['ID']: r for r in by('遷移先')}
+        self.gap_memo = {g['ID']: (g['メモ'].split('｜', 1)[1].strip() if '｜' in g['メモ'] else '') for g in by('不足')}
         self.auto_content()
         for x in self.texts: x['遷移先'] = self.dest(x)
 
@@ -296,6 +297,10 @@ class Model:
             if t in self.scen and self.adopted(t, n):
                 chk(f'{t} 段階{n}：共通テーマの材料で送る（前段の対応）', True, 'その段階のメッセージは共通テーマ（S01など）の材料で書く', '参考')
         drop = {g['ID'] for g in self.by('不足') if g['値'] == 'この条件は使わない'}
+        memo_act = self.d.get('メモを採用する対応', 'メモ欄を採用する')
+        for g in self.by('不足'):
+            if g['値'] == memo_act:
+                chk(f"不足 {g['ID']}：メモ欄の対応を本文・コンテンツに反映したか", False, self.gap_memo[g['ID']] or 'メモが空（前段の足りない情報のメモ欄に対応を書く）', '人が確認' if self.gap_memo[g['ID']] else 'NG')
         supp_all = {k for c in self.cont.values() for k in split_list(c.get('補う条件', '').replace('、', '／'))}
         for g in self.by('不足'):
             if g['値'].startswith('新しく作る') and g['ID'] not in supp_all:
@@ -565,7 +570,8 @@ def build(argv, write=True):
         for c in M.TH[t]['条件']:
             if c['LP対応'] == '今のLPで受けられる': continue
             g = gap_sel.get(c['条件ID'], {})
-            rows.append((c['条件ID'], f"{t} {M.TH[t]['テーマ名']}", M.TH[t]['ニーズ'], c['条件'], f"自社 {c['自社']}・{c['比較の区分']}", c['LP対応'], '、'.join(supp.get(c['条件ID'], [])) or (g.get('値') or 'LINEでも補わない'), prop.get(c['種類'], '')))
+            memo = M.gap_memo.get(c['条件ID'], '') if g.get('値') == M.d.get('メモを採用する対応', 'メモ欄を採用する') else ''
+            rows.append((c['条件ID'], f"{t} {M.TH[t]['テーマ名']}", M.TH[t]['ニーズ'], c['条件'], f"自社 {c['自社']}・{c['比較の区分']}", c['LP対応'], ('メモの対応：' + memo) if memo else ('、'.join(supp.get(c['条件ID'], [])) or (g.get('値') or 'LINEでも補わない')), prop.get(c['種類'], '')))
     sheet('LPの不足', ['条件ID', 'テーマ', 'ニーズ', '条件', '自社・区分', 'LPでの扱い', 'LINEで補うこと', 'LP改善の提案'], rows, [10, 22, 7, 50, 18, 18, 30, 34])
     # 分岐
     rows = []
@@ -616,6 +622,7 @@ def build(argv, write=True):
     for c in wn: rows.append(('警告', c[0], c[2]))
     for g in M.by('不足'):
         if g['値'] == '事業者に確認': rows.append(('事業者に確認', g['ID'], g['メモ']))
+        elif g['値'] == M.d.get('メモを採用する対応', 'メモ欄を採用する'): rows.append(('不足（メモ欄の対応を採用）', g['ID'], (g['メモ'].split('｜', 1)[1] if '｜' in g['メモ'] else '（メモが空）') + '／' + g['メモ'].split('｜', 1)[0]))
         elif g['メモ'] and '｜' in g['メモ']: rows.append((f"不足（{g['値']}）", g['ID'], g['メモ'].split('｜', 1)[1]))
     for r in M.by('段階'):
         if r['ID'].split('-')[0] not in sc: continue

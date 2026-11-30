@@ -117,7 +117,7 @@ pre{overflow-x:auto;background:var(--tint);border-radius:8px;padding:12px;font-s
 
 <div class="band"><div class="wrap">
 <h2>5．足りない情報</h2>
-<p class="lead">採用したシナリオの段階で、リンク先のページ・コンテンツがない条件、自社の情報が不明な条件、弱みのオファー・価格、未確定のURL、友だち限定特典の中身です。既定は「この条件は使わない」で、その条件を含む段階のカードは赤線になります。対応を変えると通常の色に戻ります。メモと合わせて後段に渡します。</p>
+<p class="lead">採用したシナリオの段階で、リンク先のページ・コンテンツがない条件、自社の情報が不明な条件、弱みのオファー・価格、未確定のURL、友だち限定特典の中身です。既定は「この条件は使わない」で、その条件を含む段階のカードは赤線になります。対応を変えると通常の色に戻ります。メモと合わせて後段に渡します。「メモ欄を採用する」を選ぶと、メモ欄に書いた対応をそのまま後段に渡します（メモは必須）。</p>
 <table class="stack" id="gap" style="scroll-margin-top:16px"><thead><tr><th>種類</th><th>内容</th><th>出ている所</th><th>対応</th><th>メモ（後段への申し送り）</th></tr></thead><tbody></tbody></table>
 </div></div>
 
@@ -133,7 +133,7 @@ pre{overflow-x:auto;background:var(--tint);border-radius:8px;padding:12px;font-s
 const D = /*DATA*/null;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = id => document.getElementById(id);
-const TH = D['テーマ'], ST = D['段階'], KEY = 'line-pre6-' + D['案件'], SLOTS = D['差し込みの枠'] || [], PARTS = D['LPのパーツ'] || [], LKIND = D['遷移先の種類'] || ['LPトップ', 'カード', 'なし'], ACT = D['不採用の対応'], MODES = D['ポップアップの出し方'], DROP = D['使わない対応'], EFLOW = D['入口の流れ'] || {}, ZST = D['条件0件を警告する段階'] || [3, 4, 5];
+const TH = D['テーマ'], ST = D['段階'], KEY = 'line-pre6-' + D['案件'], SLOTS = D['差し込みの枠'] || [], PARTS = D['LPのパーツ'] || [], LKIND = D['遷移先の種類'] || ['LPトップ', 'カード', 'なし'], ACT = D['不採用の対応'], MODES = D['ポップアップの出し方'], DROP = D['使わない対応'], MEMOACT = D['メモを採用する対応'] || 'メモ欄を採用する', EFLOW = D['入口の流れ'] || {}, ZST = D['条件0件を警告する段階'] || [3, 4, 5];
 const matched = TH.filter(t => t['照合'] === '照合済み');
 function deflt(){
   const pop = matched.slice(0, 2).map(t => t['テーマID']), scn = matched.slice(0, 6).map(t => t['テーマID']);
@@ -177,6 +177,8 @@ function problems(){
   if (!scns().length) P.push('シナリオのテーマを選んでください。');
   scns().forEach(t => { const id = t['テーマID']; SLOTS.forEach(x => { if (S.slot[x['種類']] && S.slot[x['種類']].on && slotAt(id, x['種類']) == null) P.push(`「${t['テーマ名']}」：差し込み「${x['種類']}」の入り先の段階がありません（段階${S.slot[x['種類']].st}以降が不採用）。`); });
     const q3 = D['診断'].find(q => qk(q) === 'Q3'); if (q3) { const {r4, got} = reach(id); const miss = qon(q3).filter(o => !got.includes(o['タグ名'])).map(o => o['タグ名']); if (r4 != null && miss.length) P.push(`「${t['テーマ名']}」：段階${r4}より前のクリックで付かない重視（${miss.join('・')}）は、診断の答えだけで届きます。`); } });
+  const EM = lacks().filter(x => (S.lack[x.ID] || x['選択肢'][0]) === MEMOACT && !(S.lmemo[x.ID] || '').trim()).map(x => x.ID);
+  if (EM.length) P.push(`「${MEMOACT}」を選んだのにメモが空の項目：${EM.join('・')}。5．足りない情報のメモ欄に対応を書いてください。`);
   const U = unsetLinks(); if (U.length) P.push(`リンク先が未設定のカード（${U.length}枚）：${U.join('・')}。採用した段階はメッセージごとにリンク先が要ります（カードを押して右の欄、または 4b で選ぶ）。`);
   const Z = zeros(); if (Z.length) P.push(`使える条件が0件のカード（${Z.length}枚）：${Z.join('・')}。不採用にするか、5．足りない情報で条件の対応を見直してください。`);
   return P;
@@ -280,7 +282,7 @@ function gap(){
   $('gap').querySelector('tbody').innerHTML = L.map(x => { const v = S.lack[x.ID] || x['選択肢'][0] || '';
     return `<tr><td>${esc(x['種類'])}</td><td>${esc(x['内容'])}<div class="small">${esc(x.ID)}${x['補足'] && x['種類'] !== 'URLが未確定' ? '・' + esc(x['補足']) : ''}</div></td><td class="small">${esc(x.where)}</td>
     <td><select data-lack="${esc(x.ID)}" aria-label="対応">${x['選択肢'].map(a => `<option ${v === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></td>
-    <td><textarea data-lmemo="${esc(x.ID)}" aria-label="メモ" style="min-height:44px">${esc(S.lmemo[x.ID] || '')}</textarea></td></tr>`; }).join('') || '<tr><td colspan="5">なし</td></tr>';
+    <td><textarea data-lmemo="${esc(x.ID)}" aria-label="メモ" style="min-height:44px" placeholder="${v === MEMOACT ? 'ここに書いた対応を後段に渡します（必須）' : '後段への申し送り（任意）'}">${esc(S.lmemo[x.ID] || '')}</textarea>${v === MEMOACT && !(S.lmemo[x.ID] || '').trim() ? '<div class="zl">メモが空です</div>' : ''}</td></tr>`; }).join('') || '<tr><td colspan="5">なし</td></tr>';
 }
 function tsv(){
   const R = [['種類', 'ID', '採用', '値', 'メモ'], ['ポップアップの出し方', '', '○', modeOf(), 'テーマの数で自動']];
@@ -316,11 +318,12 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { const d = e.target.dataset;
   if (d.p) { S.pop[d.p] = e.target.checked; if (e.target.checked) S.scn[d.p] = true; }
   else if (d.lack) S.lack[d.lack] = e.target.value;
+  else if (d.lmemo) S.lmemo[d.lmemo] = e.target.value;
   else if (d.s) S.scn[d.s] = e.target.checked; else if (d.e) S.entry[d.e] = e.target.value;
   else if (d.act) S.act[d.act] = e.target.value;
   else if (d.q) S.q[d.q] = e.target.checked; else if (d.b) S.br[d.b] = e.target.checked;
   else if (d.sl) S.slot[d.sl].on = e.target.checked; else if (d.slst) S.slot[d.slst].st = +e.target.value; else if (d.link) S.link[d.link] = e.target.value; else return; all(); });
-document.addEventListener('input', e => { const d = e.target.dataset; if (d.memo) { S.memo[d.memo] = e.target.value; tsv(); save(); } else if (d.lmemo) { S.lmemo[d.lmemo] = e.target.value; tsv(); save(); } });
+document.addEventListener('input', e => { const d = e.target.dataset; if (d.memo) { S.memo[d.memo] = e.target.value; tsv(); save(); } else if (d.lmemo) { S.lmemo[d.lmemo] = e.target.value; tsv(); save(); figs(); } });
 $('case').textContent = D['案件'];
 $('needbase').textContent = 'ニーズの大きさ＝' + D['ニーズの基準'] + '。合致度は照合（lm-usp-match）の比較の区分をそのまま出しています。';
 all();

@@ -363,7 +363,7 @@ def build(argv):
     for w in warn: chk.append(('警告', w, '注意'))
 
     data = {'案件': os.path.splitext(os.path.basename(OUT))[0], 'ニーズの基準': f"最大のテーマ規模（{int(maxsc):,}）＝100",
-            '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '使わない対応': s(RU.get('使わない対応', 'この条件は使わない')), '入口の流れ': dict(x.split('=', 1) for x in sp(RU.get('入口の流れ', ''))), '条件0件を警告する段階': [int(x) for x in sp(RU.get('条件0件を警告する段階', '3／4／5'))], '段階': STAGES, '分岐': BR, '診断': diag,
+            '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '使わない対応': s(RU.get('使わない対応', 'この条件は使わない')), 'メモを採用する対応': s(RU.get('メモを採用する対応', 'メモ欄を採用する')), '入口の流れ': dict(x.split('=', 1) for x in sp(RU.get('入口の流れ', ''))), '条件0件を警告する段階': [int(x) for x in sp(RU.get('条件0件を警告する段階', '3／4／5'))], '段階': STAGES, '分岐': BR, '診断': diag,
             'テーマ': themes, 'ページ': pages, '不採用の対応': SKIP_ACT, '購入系のページ': BUY_PG, '充足判定': GP.to_dict('records'), '警告': warn,
             '差し込みの枠': slots, '遷移先の種類': LINKV, 'LPのパーツ': parts, '自社LP': own_lp, '診断の候補': {'Q3': cand3, 'Q4': cand4},
             '事実': facts, '言い方': wording, '禁止語': ngs, '表現の材料': notes}
@@ -493,6 +493,8 @@ def check(argv):
     for _, r in S[S['種類'] == '不足'].iterrows():
         ch = lk[r['ID']]['選択肢'] if r['ID'] in lk else d.get('不足の対応', {}).get('特典の内容', [])
         if r['値'] not in ch: ng.append(f"不足の対応が不明：{r['ID']}（{r['値']}）")
+        elif r['値'] == d.get('メモを採用する対応', 'メモ欄を採用する') and not (r['メモ'].split('｜', 1)[1].strip() if '｜' in r['メモ'] else ''):
+            ng.append(f"不足 {r['ID']}：メモ欄を採用するのにメモが空")
     print('スキップ', '・'.join(S[(S['種類'] == '設問の扱い') & (S['採用'] == 'スキップ')]['ID']) or 'なし', '／不足', int((S['種類'] == '不足').sum()), '／ポップアップ', len(pop), '／シナリオ', len(scn), '／Q1', len(q1), '／出し方', mode, '／差し込み', len(sl), '／遷移先', len(lk_), '／重視の前に付く関心', reach, '／NG', ng or 'なし')
     return 1 if ng else 0
 
