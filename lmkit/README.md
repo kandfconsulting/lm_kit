@@ -10,14 +10,18 @@
 - opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
-- channel/line/line_post.py（工程07 LINE・後段）：build（KUZENの設計シート LINE後段.xlsx）／check（検査だけ）。入力は前段の .json と選択TSVだけ。手順は channel/line/docs/（前段.md・後段.md・回答.md）。設定の雛形は channel/line/conf_template/line_post_*.tsv。仕様は docs/07_line_後段_仕様.md
+- channel/line/line_post.py（工程07 LINE・後段）：build（KUZENの設計シート LINE後段.xlsx・_要約.md・LINE内カードの Flex 下書き flex/<ID>.json）／check（検査だけ）。入力は前段の .json と選択TSVだけ。手順は channel/line/docs/（前段.md・後段.md・回答.md）。設定の雛形は channel/line/conf_template/line_post_*.tsv。仕様は docs/07_line_後段_仕様.md
 - channel/line/line_pre.py（工程07 LINE・前段）：build（LINE前段.xlsx と遷移図のデータ .json）／page（遷移図 HTML。テンプレートは page_template.html）／check（遷移図で書き出した選択TSVの検査）。設定の雛形は channel/line/conf_template（line_rules.tsv・line_text.tsv・lp_pages.tsv）。仕様は docs/07_line_前段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30q の版（正本）
+## 2026.11.30r の版（正本）
+- LINE・後段（line_post.py）：LINE内カード（ページIDのない遷移先コンテンツ：診断結果・Q&A・ガイド）を Flexメッセージにし、ボタンはポストバックで呼ぶ形に決めた。build が 出力.xlsx と同じフォルダの flex/<ID>.json（Messaging API の Flex、bubble：見出し＝コンテンツ名、本文＝中身の1行ごと、「※」の注記は小さく灰色）と README.md を出す。メッセージ・遷移先コンテンツのリンク列は「ポストバック → LINE内カード <ID>（Flex：flex/<ID>.json）」。検査に「LINE内カード <ID> の中身（Flex）」（中身が空ならNG）を足した。
+- 確認：試行の案件で前の版（30q）と同じ入力から作り、違いはメッセージ6行・遷移先コンテンツ6行のリンク列と、検査の6行の追加（205→211）だけ。flex/ の6枚は案件で手作りした下書きと同じJSON。
+
+## 2026.11.30q の版
 - 読み直しを減らす。LINE・後段（line_post.py）と検索広告・後段（sem_post.py）の build が、出力.xlsx と同じ名前の `_要約.md` を出す（LINE：概要・検査のNG／警告／人が確認・確認事項・トーン。数字だけ違う行は1行にまとめる。検索広告：検査・広告グループ・広告文とアセットのNG・注意・トーン・入力依頼）。続きの会話は進捗.md と要約だけを読む。
 - tone.py に texts（設定フォルダの本文を ID・場所・本文1行で出す。--ids・--grep で絞る）と impact（トーンの行や --words の語が当たる本文IDだけを出す）を足した。
 - 確認：試行の案件で、xlsx は前の版（30p）と同じ（要約が増えるだけ）。LINE の要約は約6KB（xlsx 78KB・前段 .json 約5,500行を開かずに済む）。impact で TN16＝4件（R-C04・m2_s01・m2_c04・m6_c04）、--words あなた＝12件、texts --ids R-C04 で1件。

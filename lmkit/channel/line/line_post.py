@@ -6,6 +6,8 @@
 
 入力は前段の .json と選択TSVだけ（2026.11.30l〜）。LPのパーツ・事実・言い方・禁止語・トーン（2026.11.30p〜）は .json から読む。
 事業者側DB（--bdb）・strategy/add は読まない（--bdb を付けても使わない）。
+LINE内カード（ページIDのない遷移先コンテンツ）は Flexメッセージにし、ボタンはポストバックで呼ぶ（2026.11.30r〜）。
+build は 出力.xlsx と同じフォルダの flex/<ID>.json に Flex の下書きを出す。
 """
 import csv, json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -172,7 +174,7 @@ class Model:
             u = u + ('&' if '?' in u else '?') + utm
             if c.get('LPパーツ'): u += f"#【要設定：パーツ{c['LPパーツ']}】"
             return u
-        return f'LINE内カード {cid}'
+        return f'ポストバック → LINE内カード {cid}（Flex：flex/{cid}.json）'
 
     # ---------- 表現
     def ng_words(self):
@@ -338,6 +340,8 @@ class Model:
             if c.get('ページID'):
                 u = self.pages.get(c['ページID'], {}).get('URL', '')
                 chk(f'遷移先 {cid} のURL', bool(u) and '要確認' not in u, c['ページID'], '警告')
+            if not c.get('ページID') and not cid.startswith('LP-'):
+                chk(f'LINE内カード {cid} の中身（Flex）', bool((c.get('中身') or '').strip()), 'line_post_content の 中身 が空だと Flex を作れない')
             if c.get('LPパーツ'):
                 chk(f'遷移先 {cid} のLPアンカー', False, f"パーツ{c['LPパーツ']}にアンカーを付ける（【要設定】）", '警告')
                 if self.parts: chk(f"遷移先 {cid} のLPパーツ{c['LPパーツ']}が事業者側DBにある", c['LPパーツ'] in self.parts)
@@ -558,7 +562,7 @@ def build(argv, write=True):
         if c.get('LPパーツ'):
             p = M.parts.get(c['LPパーツ'], {})
             how += f"（パーツ{c['LPパーツ']}：{p.get('見出し', '')}）" if p else f"（パーツ{c['LPパーツ']}）"
-        rows.append((cid, c['コンテンツ'] + (f"（クリックで {c['関心タグ']}）" if c.get('関心タグ') else ''), how, M.link(cid, '{テーマ}', '{段階}') if c.get('ページID') else 'LINE内カード', '、'.join(users.get(cid, [])) or '（使っていない）', c.get('補う条件', ''), c['中身'], M.text_check(c['中身'])))
+        rows.append((cid, c['コンテンツ'] + (f"（クリックで {c['関心タグ']}）" if c.get('関心タグ') else ''), how, M.link(cid, '{テーマ}', '{段階}') if c.get('ページID') else f'ポストバック → Flex（flex/{cid}.json）', '、'.join(users.get(cid, [])) or '（使っていない）', c.get('補う条件', ''), c['中身'], M.text_check(c['中身'])))
     sheet('遷移先コンテンツ', ['ID', 'コンテンツ', '作り方', 'リンク（雛形）', '使うメッセージ', '補う条件', '中身（下書き）', '検査'], rows, [14, 26, 40, 40, 24, 14, 60, 22], colorcol=7)
     # LPとの対応
     rows = []
@@ -659,7 +663,43 @@ def build(argv, write=True):
     print('saved', out)
     md = write_summary(out, M, summ, C, conf_rows)
     print('saved', md)
+    fx = write_flex(out, M)
+    if fx: print('saved', fx)
     return 1 if ng else 0
+
+
+FLEX_README = """# LINE内カード（Flexメッセージの下書き）
+
+line_post.py build が line_post_content.tsv の「中身」から作る（ページIDのない遷移先コンテンツ）。手でJSONだけを直さず、tsv を直して build し直す。
+
+- 呼び出し：このカードを遷移先にするメッセージのボタンをポストバックにし、押されたらKUZENでこのカードを返す（URLには飛ばさない）。
+- 形式：LINE Messaging API の Flexメッセージ（bubble：見出し＝コンテンツ名、本文＝中身の1行ごと。「※」で始まる注記は小さく灰色）。画像は任意（入れるなら hero に足す）。
+- altText は見出しと同じ。KUZENにそのまま読み込めないときは、見出しと本文を画面で組む。
+"""
+
+
+def flex_card(title, body):
+    """LINE内カード1枚の Flex（bubble）"""
+    rows = []
+    for x in [y for y in nl(body).split('\n') if y.strip()]:
+        note = x.startswith('※')
+        rows.append({'type': 'text', 'text': x, 'wrap': True, 'size': 'xs' if note else 'sm', 'color': '#888888' if note else '#333333', 'margin': 'md'})
+    return {'type': 'flex', 'altText': title[:400], 'contents': {'type': 'bubble',
+            'header': {'type': 'box', 'layout': 'vertical', 'contents': [{'type': 'text', 'text': title, 'weight': 'bold', 'size': 'md', 'wrap': True}]},
+            'body': {'type': 'box', 'layout': 'vertical', 'contents': rows}}}
+
+
+def write_flex(out, M):
+    """遷移先コンテンツのうち LINE内カード（ページIDなし・LP-以外）を flex/<ID>.json に出す"""
+    cards = [(cid, c) for cid, c in M.cont.items() if not c.get('ページID') and not cid.startswith('LP-') and (c.get('中身') or '').strip()]
+    if not cards: return None
+    d = os.path.join(os.path.dirname(os.path.abspath(out)), 'flex'); os.makedirs(d, exist_ok=True)
+    for cid, c in cards:
+        title = re.sub(r'^[^：]+：', '', c['コンテンツ']) or cid
+        with open(os.path.join(d, f'{cid}.json'), 'w', encoding='utf-8') as f:
+            json.dump(flex_card(title, c['中身']), f, ensure_ascii=False, indent=2)
+    open(os.path.join(d, 'README.md'), 'w', encoding='utf-8').write(FLEX_README)
+    return f'{d}/（{len(cards)}枚）'
 
 
 def write_summary(out, M, summ, C, conf_rows):
