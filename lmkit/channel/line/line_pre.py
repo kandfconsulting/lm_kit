@@ -53,7 +53,13 @@ def build(argv):
     MODES = sp(RU['ポップアップの出し方'])
     LACK_ACT = {k[3:]: sp(v) for k, v in RU.items() if k.startswith('対応_')}
     LT = read_tsv(os.path.join(CONF, 'line_text.tsv'))
+    if len(LT) and '診断の選択肢' not in LT.columns and 'Q1の選択肢' in LT.columns: LT = LT.rename(columns={'Q1の選択肢': '診断の選択肢'})
     LT = LT.set_index('テーマID') if len(LT) else pd.DataFrame()
+    SENS = sp(RU.get('診断で使わない語', ''))
+    def ltxt(i): return s(LT.loc[i]['診断の選択肢']) if len(LT) and i in LT.index and '診断の選択肢' in LT.columns else ''
+    def opt_(i, txt):
+        bad = [w for w in SENS if w in txt]
+        return {'ID': i, '文': txt, '使わない理由': ('センシティブな語：' + '・'.join(bad)) if bad else ''}
     LPG = read_tsv(os.path.join(CONF, 'lp_pages.tsv'))
 
     O = pd.read_excel(OPP, sheet_name='施策機会一覧').fillna('')
@@ -119,7 +125,7 @@ def build(argv):
             '次の行動': s(ce['次の行動（上位3・割合）']) if ce is not None else '',
             '注意': s(b['注意（医療・安全）']),
             '見出し案': s(lt['ポップアップ見出し']) if lt is not None else '', 'サブ案': s(lt['サブ']) if lt is not None else '',
-            'ボタン案': s(lt['ボタン']) if lt is not None else '', 'Q1の選択肢': (s(lt['Q1の選択肢']) if lt is not None else '') or s(b['名前']),
+            'ボタン案': s(lt['ボタン']) if lt is not None else '', 'Q1の選択肢': ltxt(tid) or s(b['名前']),
             '条件': [{'条件ID': s(c['条件ID']), '条件': s(c['条件']), '種類': s(c['種類']), '自社': s(c['自社']),
                       '比較の区分': s(c['比較の区分']), 'LP対応': s(c['LP対応'])} for _, c in conds.iterrows()],
             '訴求': [{'番号': s(a['番号']), '訴求の型': s(a['訴求の型']), '訴求ポイント': s(a['訴求ポイント']), '比較の区分': s(a['比較の区分'])}
@@ -193,11 +199,14 @@ def build(argv):
         if not x['選択肢']: warn.append(f"line_rules.tsv に 対応_{x['種類']} がない")
 
     # 診断
-    q1 = [{'ID': t['テーマID'], '文': t['Q1の選択肢']} for t in themes]
+    q1 = [opt_(t['テーマID'], t['Q1の選択肢']) for t in themes]
     diag = [{'設問': 'Q1 いちばん気になること（1つ）', 'タグ': 'テーマ（主）', '選択肢': q1, '元': 'シナリオのテーマ'},
             {'設問': 'Q2 ほかにも気になること（複数可・任意）', 'タグ': 'テーマ（副）', '選択肢': q1, '元': 'シナリオのテーマ'},
-            {'設問': 'Q3 あなたに近いもの', 'タグ': 'ペルソナ', '選択肢': [{'ID': s(p['ペルソナ']), '文': s(p['名前'])} for _, p in PL.iterrows()], '元': 'ペルソナ一覧'},
-            {'設問': 'Q4 選ぶときに気になること', 'タグ': '重視', '選択肢': [{'ID': t['テーマID'], '文': t['テーマ名']} for t in themes if t['種別'] not in ('CEP', 'カテゴリ全般', '手段')], '元': '選び方のテーマ'}]
+            {'設問': 'Q3 あなたに近いもの', 'タグ': 'ペルソナ', '選択肢': [opt_(s(p['ペルソナ']), ltxt(s(p['ペルソナ'])) or s(p['名前'])) for _, p in PL.iterrows()], '元': 'ペルソナ一覧'},
+            {'設問': 'Q4 選ぶときに気になること', 'タグ': '重視', '選択肢': [opt_(t['テーマID'], t['テーマ名']) for t in themes if t['種別'] not in ('CEP', 'カテゴリ全般', '手段')], '元': '選び方のテーマ'}]
+
+    nsens = [f"{q['設問'][:2]}-{o['ID']}" for q in diag for o in q['選択肢'] if o['使わない理由']]
+    if nsens: warn.append('診断で使わない選択肢（性別・センシティブな語）：' + '・'.join(dict.fromkeys(nsens)))
 
     # 充足判定
     unk = UN[UN['区分'].astype(str).str.contains('要確認')] if len(UN) else UN
@@ -252,7 +261,7 @@ def build(argv):
                '状態': st['状態'], '材料元': st['材料元'], 'ニーズ（最大100）': st['ニーズ'], '材料': '\n'.join(st['材料']),
                '合致度（条件：比較の区分）': '\n'.join(f"{c['条件ID']}：{c['比較の区分']}（{c['リンク先']}）" for c in st['条件']),
                '表現の注意': st['表現の注意']} for t in themes for st in t['段階']]
-    rows_d = [{'設問': q['設問'], 'タグ': q['タグ'], '選択肢ID': o['ID'], '選択肢': o['文']} for q in diag for o in q['選択肢']]
+    rows_d = [{'設問': q['設問'], 'タグ': q['タグ'], '選択肢ID': o['ID'], '選択肢': o['文'], '使わない理由': o['使わない理由']} for q in diag for o in q['選択肢']]
     defs = [('ニーズの大きさ', data['ニーズの基準'] + '。テーマ規模＝共通ブリーフの検索規模（直近3か月平均の検索回数の推計）。段階のニーズは材料にした施策機会の規模の最大を同じ基準で割った値'),
             ('合致度', '照合（lm-usp-match）の比較の区分の言葉をそのまま使う。未照合のテーマは「未照合」'),
             ('入口', '／'.join(ENTRIES) + '。推奨はルールで決め、遷移図で変えられる'),
@@ -260,6 +269,7 @@ def build(argv):
             ('リンク先', '今のLP（LP対応が受けられる）／新規（LINE内のカード）'),
             ('ポップアップとシナリオ', 'ポップアップのテーマ＝クリエイティブを作るテーマ。シナリオのテーマ＝診断Q1・Q2の選択肢になり、段階0〜6を送るテーマ。1対1ではない。ポップアップのテーマはシナリオに含める（診断に答えない人はポップアップのテーマのシナリオへ）'),
             ('不足', '採用したシナリオ・段階で、ページ・コンテンツがない条件／自社の情報が不明な条件／オファー・価格が弱みの条件／未確定のURL／友だち限定特典の中身。対応（既定は先頭）とメモを選択TSVで後段に渡す'),
+            ('診断で使わない選択肢', '性別やセンシティブな表現（line_rules の 診断で使わない語）を含む選択肢は使わない。選択肢の文は line_text.tsv の 診断の選択肢（テーマID・ペルソナID）で中立に書き直せる'),
             ('診断のスキップ', '選べる選択肢が1つ以下の設問は出さずに次の設問へ進む（1つのときはそのタグを自動で付ける）。選択TSVの 種類＝設問の扱い で後段に渡す'),
             ('不採用の段階', '送らない。対応（既定：次の段階へ進む）とメモを選択TSVで後段に渡す。残りの段階は友だち追加からの日数のまま。段階0は不採用にできない'),
             ('選択TSV', '遷移図で書き出す。列：種類・ID・採用・値・メモ。後段はこれだけを読む')]
@@ -303,6 +313,9 @@ def check(argv):
     if not pop: ng.append('ポップアップのテーマがない')
     if pop - scn: ng.append('シナリオにないポップアップのテーマ：' + '・'.join(sorted(pop - scn)))
     q1 = S[(S['種類'] == '設問') & S['ID'].str.startswith('Q1-') & (S['採用'] == '○')]
+    sens = {f"{q['設問'][:2]}-{o['ID']}" for q in d['診断'] for o in q['選択肢'] if o.get('使わない理由')}
+    bads = S[(S['種類'] == '設問') & S['ID'].isin(sens) & (S['採用'] == '○')]
+    if len(bads): ng.append('センシティブな選択肢を使っている：' + '・'.join(bads['ID']))
     qh = S[S['種類'] == '設問の扱い']
     for _, r in qh.iterrows():
         n = int((S['種類'] == '設問').__and__(S['ID'].str.startswith(r['ID'] + '-')).__and__(S['採用'] == '○').sum())

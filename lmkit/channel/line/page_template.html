@@ -49,6 +49,12 @@ select{max-width:100%}
 textarea{font:inherit;font-size:16px;width:100%;min-height:80px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--ink)}
 .node{border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px;cursor:pointer;background:var(--bg);text-align:left;min-height:64px;display:flex;flex-direction:column;gap:3px}
 .node.pick{border:2px solid var(--acc);background:var(--accs)}.node.shared.pick{border-color:var(--amb);background:var(--ambs)}.node.skip{background:var(--tint);border-style:solid;color:var(--sub)}.node.none{color:var(--no);border-style:dashed;cursor:default}.node.off{opacity:.45}
+.cl{font-size:11px;color:var(--sub);margin-top:2px;border-top:1px solid var(--line);padding-top:3px}
+.cr{display:block;font-size:11px;line-height:1.35;padding:1px 0 1px 6px;border-left:3px solid var(--no);margin-top:2px}
+.cr.k-差別化の候補,.cr.k-一部と差{border-left-color:var(--acc)}.cr.k-弱み,.cr.k-自社が不明{border-left-color:var(--amb)}.cr.k-共通の空白{border-left-style:dotted}
+.cr.x{text-decoration:line-through;color:#d4342c}
+.cond{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;background:var(--bg)}.cond .h{font-size:12px;color:var(--sub)}.cond .r{font-size:13px;margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.opt.off{color:var(--no)}
 .node.drop{border:2px solid #d4342c !important}
 .node.sel{box-shadow:0 0 0 3px var(--g)}
 .node .k{font-weight:700;overflow-wrap:anywhere}.node .chip{font-size:11px;padding:1px 6px;white-space:normal}.node .m{color:var(--sub)}
@@ -80,7 +86,7 @@ pre{overflow-x:auto;background:var(--tint);border-radius:8px;padding:12px;font-s
 <p class="lead" id="needbase"></p>
 <p class="small">ポップアップ＝クリエイティブを作るテーマ。シナリオ＝診断Q1・Q2の選択肢になり、段階0〜6を送るテーマ。ポップアップのテーマはシナリオにも入れます（診断に答えない人は、ポップアップのテーマのシナリオに進みます）。</p>
 <p class="small" id="modehint"></p>
-<table class="stack" id="ttab"><thead><tr><th>ポップアップ</th><th>シナリオ</th><th>テーマ</th><th>ニーズの大きさ</th><th>合致度（照合の比較の区分：件数）</th><th>入口（特典）</th><th>見出し案</th><th>戦略</th></tr></thead><tbody></tbody></table>
+<table class="stack" id="ttab"><thead><tr><th>ポップアップ</th><th>シナリオ</th><th>テーマ</th><th>ニーズの大きさ</th><th>条件ごとの合致度（照合の比較の区分：条件の数）</th><th>入口（特典）</th><th>見出し案</th><th>戦略</th></tr></thead><tbody></tbody></table>
 </div></div>
 
 <div class="band"><div class="wrap">
@@ -94,7 +100,7 @@ pre{overflow-x:auto;background:var(--tint);border-radius:8px;padding:12px;font-s
 
 <div class="band t"><div class="wrap">
 <div class="cols">
-<div class="card"><h2>3．診断の選択肢</h2><p class="small">Q1・Q2はシナリオのテーマから作ります。Q1（1つ）で主テーマを上書きし、Q2（複数可）は副テーマとして段階6の切り替えに使います。Q4はシナリオに入れていない選び方のテーマです。選べる選択肢が1つ以下の設問は出さずに次へ進みます。</p><div id="diag"></div></div>
+<div class="card"><h2>3．診断の選択肢</h2><p class="small">Q1・Q2はシナリオのテーマから作ります。Q1（1つ）で主テーマを上書きし、Q2（複数可）は副テーマとして段階6の切り替えに使います。Q4はシナリオに入れていない選び方のテーマです。選べる選択肢が1つ以下の設問は出さずに次へ進みます。性別やセンシティブな表現を含む選択肢は使いません。</p><div id="diag"></div></div>
 <div class="card"><h2>4．分岐（行動）</h2><p class="small">分かるのは、診断の回答・LINE内のクリック・見たページ（URL単位。LP内のどこを見たかは分かりません）・購入完了です。行き先の段階が不採用なら、次に採用している段階に送ります。</p><div id="br"></div><h3>ページ（URL）</h3><div id="pages" class="small"></div></div>
 </div>
 </div></div>
@@ -117,7 +123,7 @@ pre{overflow-x:auto;background:var(--tint);border-radius:8px;padding:12px;font-s
 const D = /*DATA*/null;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = id => document.getElementById(id);
-const TH = D['テーマ'], ST = D['段階'], KEY = 'line-pre4-' + D['案件'], ACT = D['不採用の対応'], MODES = D['ポップアップの出し方'], DROP = D['使わない対応'];
+const TH = D['テーマ'], ST = D['段階'], KEY = 'line-pre5-' + D['案件'], ACT = D['不採用の対応'], MODES = D['ポップアップの出し方'], DROP = D['使わない対応'];
 const matched = TH.filter(t => t['照合'] === '照合済み');
 function deflt(){
   const pop = matched.slice(0, 2).map(t => t['テーマID']), scn = matched.slice(0, 6).map(t => t['テーマID']);
@@ -136,11 +142,13 @@ const pops = () => TH.filter(t => S.pop[t['テーマID']]);
 const modeOf = () => pops().length <= 1 ? MODES[0] : MODES[1];
 const scns = () => TH.filter(t => S.scn[t['テーマID']]);
 const isPop = id => pops().some(t => t['テーマID'] === id);
-const chip = (k, v) => `<span class="chip c-${esc(k)}">${esc(k)}${v != null ? '：' + esc(v) : ''}</span>`;
+const chip = (k, v) => `<span class="chip c-${esc(k)}">${esc(k)}${v != null ? ' ' + esc(v) + '件' : ''}</span>`;
 const nd = v => v == null ? '－' : esc(v);
 const live = (id, n) => { const s = TH.find(t => t['テーマID'] === id)['段階'].find(x => x['段階'] === n); return s['状態'] !== '材料なし' && S.stage[id + '-' + n]; };
 const nextOn = (id, n) => { for (let i = n; i <= 6; i++) if (live(id, i)) return i; return null; };
 function qopts(q){ const k = q['設問'].slice(0, 2);
+  return qall(q).filter(o => !o['使わない理由']); }
+function qall(q){ const k = q['設問'].slice(0, 2);
   return (k === 'Q1' || k === 'Q2') ? q['選択肢'].filter(o => S.scn[o['ID']]) : k === 'Q4' ? q['選択肢'].filter(o => !S.scn[o['ID']]) : q['選択肢']; }
 const qon = q => qopts(q).filter(o => S.q[q['設問'].slice(0, 2) + '-' + o['ID']]);
 const skipped = q => qon(q).length <= 1;
@@ -180,11 +188,10 @@ function flow(){
   ts.forEach(t => { const id = t['テーマID'];
     h += `<div class="lt">${esc(t['テーマ名'])}<small>${isPop(id) ? esc(S.entry[id]) + '・' : ''}ニーズ ${esc(t['ニーズ'])}</small><span class="badge ${isPop(id) ? '' : 'q'}">${isPop(id) ? 'ポップアップ' : '診断で振り分け'}</span></div>`;
     t['段階'].forEach(s => { const k = id + '-' + s['段階'], none = s['状態'] === '材料なし', shared = s['状態'].startsWith('共通'), on = !!S.stage[k];
-      const kinds = {}; s['条件'].forEach(c => kinds[c['比較の区分']] = (kinds[c['比較の区分']] || 0) + 1);
       const head = none ? '材料なし' : !on ? '不採用：' + S.act[k] : s['状態'] === '材料あり' ? (s['材料元'].split('／').filter(x => /-O/.test(x)).join('・') || s['材料元'].split('／')[0]) : s['状態'];
       const dr = on && !none && s['条件'].some(c => dropped(c['条件ID']));
       h += `<button class="node ${none ? 'none' : on ? 'pick' : 'skip'} ${shared ? 'shared' : ''} ${dr ? 'drop' : ''} ${cur === k ? 'sel' : ''}" data-n="${esc(k)}" aria-pressed="${on}">
-        <span class="k">${esc(head)}</span>${on || none ? `<span class="m">ニーズ ${nd(s['ニーズ'])}</span><span class="chips">${Object.entries(kinds).map(([a, b]) => chip(a, b)).join('')}</span>` : `<span class="m">${esc(S.memo[k] ? 'メモあり' : '')}</span>`}</button>`; });
+        <span class="k">${esc(head)}</span>${on || none ? `<span class="m">ニーズ ${nd(s['ニーズ'])}</span>${s['条件'].length ? `<span class="cl">条件と合致度</span>` + s['条件'].map(c => `<span class="cr k-${esc(c['比較の区分'])} ${dropped(c['条件ID']) ? 'x' : ''}" title="${esc(c['条件'])}">${esc(c['種類'] || '条件')}｜${esc(c['比較の区分'])}</span>`).join('') : ''}` : `<span class="m">${esc(S.memo[k] ? 'メモあり' : '')}</span>`}</button>`; });
     h += '<div class="cv">購入</div>';
   });
   if (!ts.length) h += '<div style="grid-column:1/-1" class="small">シナリオのテーマを選んでください。</div>';
@@ -204,14 +211,16 @@ function detail(){
     ${note ? `<p class="warn">${esc(note)}</p>` : ''}
     <p><button id="tog" class="${on ? 'on' : ''}">${on ? '採用中（押すと外す）' : '不採用（押すと採用）'}</button></p>${skip}
     <b>材料</b><ul>${s['材料'].map(x => `<li>${esc(x)}</li>`).join('') || '<li>なし</li>'}</ul>
-    <b>合致度（条件ごと）</b><ul>${s['条件'].map(c => `<li>${chip(c['比較の区分'])} ${dropped(c['条件ID']) ? '<b style="color:#d4342c">使わない</b> ' : ''}${esc(c['条件'])}<div class="small">自社 ${esc(c['自社'])}・リンク先：${esc(c['リンク先'])}</div></li>`).join('') || '<li>条件なし</li>'}</ul>
+    <b>消費者が求める条件と合致度（${s['条件'].length}件）</b>${s['条件'].map(c => `<div class="cond"><div class="h">条件 ${esc(c['条件ID'])}・${esc(c['種類'])}${dropped(c['条件ID']) ? '　<b style="color:#d4342c">この条件は使わない</b>' : ''}</div>${esc(c['条件'])}
+      <div class="r">合致度 ${chip(c['比較の区分'])}<span class="small">自社 ${esc(c['自社'])}・リンク先：${esc(c['リンク先'])}</span></div></div>`).join('') || '<p class="small">条件なし</p>'}
     ${s['表現の注意'] ? `<b>表現の注意</b><p>${esc(s['表現の注意'])}</p>` : ''}
     ${on && brs.length ? `<b>この段階に効く分岐</b><ul>${brs.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}`;
 }
 function diag(){
   $('diag').innerHTML = D['診断'].map(q => { const k = q['設問'].slice(0, 2), os = qopts(q), n = qon(q).length;
     const sk = n <= 1 ? `<p class="warn">選べる選択肢が${n}つのため、この設問は出さずに次へ進みます${n === 1 ? '（「' + esc(qon(q)[0]['文']) + '」のタグを自動で付けます）' : ''}。後段に申し送ります。</p>` : '';
-    return `<h3>${esc(q['設問'])}（${esc(q['タグ'])}のタグ）</h3>${sk}` + (os.map(o => `<label class="opt"><input type="checkbox" data-q="${esc(k + '-' + o['ID'])}" ${S.q[k + '-' + o['ID']] ? 'checked' : ''}>${esc(o['文'])}<span class="small">${esc(o['ID'])}</span></label>`).join('') || '<p class="small">該当なし</p>'); }).join('');
+    const ng = qall(q).filter(o => o['使わない理由']).map(o => `<label class="opt off"><input type="checkbox" disabled>${esc(o['文'])}<span class="small">${esc(o['ID'])}・使わない（${esc(o['使わない理由'])}）</span></label>`).join('');
+    return `<h3>${esc(q['設問'])}（${esc(q['タグ'])}のタグ）</h3>${sk}` + ng + (os.map(o => `<label class="opt"><input type="checkbox" data-q="${esc(k + '-' + o['ID'])}" ${S.q[k + '-' + o['ID']] ? 'checked' : ''}>${esc(o['文'])}<span class="small">${esc(o['ID'])}</span></label>`).join('') || '<p class="small">該当なし</p>'); }).join('');
 }
 function br(){
   $('br').innerHTML = D['分岐'].map(b => `<label class="opt"><input type="checkbox" data-b="${esc(b['分岐ID'])}" ${S.br[b['分岐ID']] ? 'checked' : ''}><span><b>${esc(b['分岐ID'])}</b> ${esc(b['きっかけ'])} → ${esc(b['動き'])}</span></label>`).join('');
@@ -247,7 +256,7 @@ function tsv(){
     else R.push(['段階', k, '×', S.act[k], S.memo[k] || s['目的']]); }));
   D['診断'].forEach(q => { const k = q['設問'].slice(0, 2); q['選択肢'].forEach(o => {
     if ((k === 'Q1' || k === 'Q2') && !C.has(o['ID'])) return; if (k === 'Q4' && C.has(o['ID'])) return;
-    R.push(['設問', k + '-' + o['ID'], S.q[k + '-' + o['ID']] ? '○' : '×', o['文'], q['タグ']]); }); });
+    R.push(['設問', k + '-' + o['ID'], !o['使わない理由'] && S.q[k + '-' + o['ID']] ? '○' : '×', o['文'], o['使わない理由'] ? '使わない：' + o['使わない理由'] : q['タグ']]); }); });
   D['診断'].forEach(q => { const k = q['設問'].slice(0, 2), on = qon(q);
     R.push(['設問の扱い', k, on.length <= 1 ? 'スキップ' : '出す', '選択肢' + on.length, on.length === 1 ? '選択肢が1つのため出さずに次の設問へ。タグ「' + on[0]['ID'] + '」を自動で付ける' : on.length === 0 ? '選択肢がないため出さずに次の設問へ' : q['設問']]); });
   D['分岐'].forEach(b => R.push(['分岐', b['分岐ID'], S.br[b['分岐ID']] ? '○' : '×', b['動き'], b['きっかけ']]));
