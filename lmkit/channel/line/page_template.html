@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINE・前段 遷移図</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a decision sheet for the CRM planner choosing what the LINE scenario will carry
+   IDEA a printed message-flow chart pinned to the wall: lanes per theme, each step a card, picked ones marked
+   PICTURE the flow itself: LP exit → popup → friend add → quiz → stages 0–6 per theme → purchase, coloured by state
+   COLOUR white / deep green ink #0e3b2c, LINE green #06c755 as the one accent for chosen, amber for "共通で受ける", grey for none; night green-black
+   TYPE Noto Sans JP 800 for titles and figures, 400/500 text
+   LAYOUT figures on top; popup table; flow chart with a detail panel beside it (below on phones); quiz and branches; gaps; TSV */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1a16);--ink:light-dark(#10241c,#e6f1ec);--sub:light-dark(#5d6d66,#a3b6ad);--line:light-dark(#dfe7e3,#2a3a33);--tint:light-dark(#f3f7f5,#16241e);--g:light-dark(#0e3b2c,#bfe8d4);--acc:#06c755;--accs:light-dark(#e3f8eb,#123826);--amb:light-dark(#b26b00,#f0b45a);--ambs:light-dark(#fff4e0,#33260f);--no:light-dark(#9aa5a0,#5f6d67)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,44px) max(5vw,16px)}.band.t{background:var(--tint)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,3.6vw,42px);line-height:1.15;font-weight:800;color:var(--g);margin:0 0 8px;text-wrap:balance}
+h2{font-size:22px;line-height:1.3;font-weight:800;color:var(--g);margin:0 0 6px}
+p{margin:0 0 10px}.lead{color:var(--sub);max-width:64em}.small{font-size:13px;color:var(--sub)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:18px}
+.fg{border-top:2px solid var(--g);padding-top:8px}.fg b{display:block;font-size:clamp(24px,3vw,32px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.fg span{font-size:13px;color:var(--sub)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+button,select{font:inherit;font-size:15px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;cursor:pointer}
+button.on,.seg button.on{background:var(--g);color:var(--bg);border-color:var(--g)}
+button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:inline-flex;gap:0}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(--acc);margin:0}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}th{font-size:13px;color:var(--sub);font-weight:500}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;width:120px}.bar i{display:block;height:100%;background:var(--g)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.c-差別化の候補{background:var(--accs);border-color:var(--acc)}.c-弱み,.c-自社が不明{background:var(--ambs);border-color:var(--amb)}.c-共通の空白{border-style:dashed}
+.flowwrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;margin-top:14px}
+.flow{overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--bg)}
+.head{display:flex;gap:8px;align-items:stretch;margin-bottom:12px;min-width:820px}
+.step{flex:1;background:var(--tint);border-radius:8px;padding:8px 10px;font-size:13px;position:relative}.step b{display:block;font-size:14px}
+.step:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:var(--sub)}
+.lanes{display:grid;grid-template-columns:130px repeat(7,minmax(88px,1fr)) 56px;gap:6px;min-width:820px;align-items:stretch}
+.lh{font-size:12px;color:var(--sub);text-align:center}
+.lt{font-size:13px;font-weight:700;padding:6px 4px;border-left:4px solid var(--g)}
+.lt small{display:block;font-weight:400;color:var(--sub)}
+.node{border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px;cursor:pointer;background:var(--bg);text-align:left;min-height:64px;display:flex;flex-direction:column;gap:3px}
+.node.pick{border:2px solid var(--acc);background:var(--accs)}.node.shared.pick{border-color:var(--amb);background:var(--ambs)}.node.none{color:var(--no);border-style:dashed;cursor:default}.node.off{opacity:.45}
+.node.sel{box-shadow:0 0 0 3px var(--g)}
+.node .k{font-weight:700;overflow-wrap:anywhere}.node .chip{font-size:11px;padding:1px 6px;white-space:normal}.node .m{color:var(--sub)}
+.cv{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border-radius:8px;background:var(--g);color:var(--bg);text-align:center}
+.detail{background:var(--tint);border-radius:10px;padding:16px 18px;font-size:14px;align-self:start;position:sticky;top:12px;max-height:90vh;overflow:auto}
+.detail h3{font-size:16px;margin:0 0 6px;color:var(--g)}.detail ul{padding-left:1.1em;margin:4px 0 10px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px 16px}.card h3{font-size:15px;margin:0 0 8px;color:var(--g)}
+label.opt{display:flex;gap:8px;align-items:center;min-height:40px;font-size:14px}
+pre{overflow-x:auto;background:var(--tint);border-radius:8px;padding:12px;font-size:12px;max-height:320px}
+.warn{border-left:4px solid var(--amb);padding:6px 12px;background:var(--ambs);border-radius:0 8px 8px 0;font-size:14px;margin:6px 0}
+@media(max-width:900px){.flowwrap{grid-template-columns:minmax(0,1fr)}.detail{position:static;max-height:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub)}.stack td:empty{display:none}.bar{width:90px}}
+@media(prefers-reduced-motion:no-preference){.node{transition:background .15s,border-color .15s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="band"><div class="wrap">
+<h1 id="title">LINE・前段：どのテーマを、どの段階まで送るか</h1>
+<p class="small" id="case"></p>
+<p class="lead">LPの離脱時ポップアップ → LINE友だち追加 → 診断 → 段階0〜6 → LP（購入）。流入元は分からないため、ポップアップは運用側が決めます。テーマを選ぶと、遷移図と診断の選択肢が変わります。選んだ結果は下のTSVで後段に渡します。</p>
+<div class="figs" id="figs"></div>
+<div id="warns"></div>
+</div></div>
+
+<div class="band t"><div class="wrap">
+<h2>1．ポップアップに出すテーマ</h2>
+<p class="lead" id="needbase"></p>
+<div class="row"><span>出し方</span><div class="seg" id="mode"></div><span class="small" id="modehint"></span></div>
+<table class="stack" id="ttab"><thead><tr><th>採用</th><th>テーマ</th><th>ニーズの大きさ</th><th>合致度（照合の比較の区分：件数）</th><th>入口（特典）</th><th>見出し案</th><th>戦略</th></tr></thead><tbody></tbody></table>
+</div></div>
+
+<div class="band"><div class="wrap">
+<h2>2．遷移図</h2>
+<p class="lead">カードを押すと右に中身が出ます。もう一度押すと採用／不採用が切り替わります。緑＝採用、橙＝共通テーマ（カテゴリ全般）の材料で受ける、点線＝材料なし。</p>
+<div class="flowwrap">
+<div class="flow"><div class="head" id="fhead"></div><div class="lanes" id="lanes"></div></div>
+<aside class="detail" id="detail" aria-live="polite"><h3>カードを選んでください</h3><p class="small">段階ごとの材料、合致度（条件ごとの比較の区分）、リンク先、表現の注意が出ます。</p></aside>
+</div>
+</div></div>
+
+<div class="band t"><div class="wrap">
+<div class="cols">
+<div class="card"><h2>3．診断の選択肢</h2><p class="small">Q1は採用したテーマ（悩み）から作ります。</p><div id="diag"></div></div>
+<div class="card"><h2>4．分岐（行動）</h2><p class="small">分かるのは、診断の回答・LINE内のクリック・LPで見たパーツ・購入完了です。</p><div id="br"></div><h3>LPのパーツ → テーマ</h3><div id="parts" class="small"></div></div>
+</div>
+</div></div>
+
+<div class="band"><div class="wrap">
+<h2>5．足りない情報</h2>
+<p class="lead">採用したテーマについて、後段の前にそろえるものです。</p>
+<table class="stack" id="gap"><thead><tr><th>項目</th><th>分類</th><th>対象のテーマ</th><th>内容</th></tr></thead><tbody></tbody></table>
+</div></div>
+
+<div class="band t"><div class="wrap">
+<h2>6．選択TSV（後段に渡す）</h2>
+<p class="lead">コピーして会話に貼ると、案件の ch/line/conf/選択_YYYYMMDD.tsv に保存して後段で使います。</p>
+<div class="row"><button id="copy">TSVをコピー</button><button id="reset">推奨に戻す</button><span class="small" id="msg" role="status"></span></div>
+<pre id="tsv"></pre>
+</div></div>
+
+<script>
+{
+const D = /*DATA*/null;
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const TH = D['テーマ'], ST = D['段階'], KEY = 'line-pre-' + D['案件'];
+const matched = TH.filter(t => t['照合'] === '照合済み');
+function deflt(){
+  const top = matched.slice(0, 4).map(t => t['テーマID']);
+  const S = {mode: D['ポップアップの出し方'][1] || D['ポップアップの出し方'][0], common: top[0], themes:{}, entry:{}, stage:{}, q:{}, br:{}};
+  TH.forEach(t => { S.themes[t['テーマID']] = top.includes(t['テーマID']); S.entry[t['テーマID']] = t['入口の推奨'] || D['入口'][0];
+    t['段階'].forEach(s => S.stage[t['テーマID'] + '-' + s['段階']] = s['状態'] !== '材料なし'); });
+  D['診断'].forEach(q => q['選択肢'].forEach(o => S.q[q['設問'].slice(0,2) + '-' + o['ID']] = true));
+  D['分岐'].forEach(b => S.br[b['分岐ID']] = true);
+  return S;
+}
+let S = deflt();
+try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && v.themes) S = Object.assign(deflt(), v); } catch(e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
+let cur = null;
+const on = () => TH.filter(t => S.mode.startsWith('共通') ? t['テーマID'] === S.common : S.themes[t['テーマID']]);
+const chip = (k, v) => `<span class="chip c-${esc(k)}">${esc(k)}${v != null ? '：' + esc(v) : ''}</span>`;
+const nd = v => v == null ? '－' : esc(v);
+
+function figs(){
+  const ts = on(); let n = 0, m = 0;
+  ts.forEach(t => t['段階'].forEach(s => { m++; if (S.stage[t['テーマID'] + '-' + s['段階']]) n++; }));
+  const need = ts.reduce((a, t) => a + (+t['ニーズ'] || 0), 0);
+  $('figs').innerHTML = [[ts.length, 'ポップアップに出すテーマ'], [S.mode.split('（')[0], 'ポップアップの出し方'], [n + '／' + m, '採用した段階'],
+    [Math.round(need * 10) / 10, '採用テーマのニーズの合計（最大100の和）'], [Object.values(S.br).filter(Boolean).length + '／' + D['分岐'].length, '採用した分岐']]
+    .map(([b, s]) => `<div class="fg"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+function warns(){ $('warns').innerHTML = (D['警告'] || []).map(w => `<p class="warn">${esc(w)}</p>`).join(''); $('needbase').textContent = 'ニーズの大きさ＝' + D['ニーズの基準'] + '。合致度は照合（lm-usp-match）の比較の区分をそのまま出しています。'; }
+function mode(){
+  $('mode').innerHTML = D['ポップアップの出し方'].map(m => `<button data-m="${esc(m)}" class="${S.mode === m ? 'on' : ''}">${esc(m)}</button>`).join('');
+  $('modehint').textContent = S.mode.startsWith('共通') ? '採用の列で1テーマを選びます' : '採用の列で複数を選び、順番に出します';
+}
+function ttab(){
+  const one = S.mode.startsWith('共通');
+  $('ttab').querySelector('tbody').innerHTML = TH.map(t => { const id = t['テーマID'];
+    const sel = one ? `<input type="radio" name="common" data-c="${esc(id)}" ${S.common === id ? 'checked' : ''} aria-label="${esc(t['テーマ名'])}">`
+                    : `<input type="checkbox" data-t="${esc(id)}" ${S.themes[id] ? 'checked' : ''} aria-label="${esc(t['テーマ名'])}">`;
+    const cnt = Object.entries(t['合致の件数']);
+    return `<tr><td>${sel}</td><td><b>${esc(id)}</b> ${esc(t['テーマ名'])}<div class="small">${esc(t['種別'])}・${esc(t['照合'])}</div></td>
+    <td><div class="row" style="margin:0;gap:8px"><span class="num">${esc(t['ニーズ'])}</span><div class="bar"><i style="width:${Math.max(1, +t['ニーズ'])}%"></i></div></div></td>
+    <td><div class="chips">${cnt.length ? cnt.map(([k, v]) => chip(k, v)).join('') : chip('未照合')}</div></td>
+    <td><select data-e="${esc(id)}" aria-label="入口">${D['入口'].map(e => `<option ${S.entry[id] === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select><div class="small">推奨：${esc(t['入口の推奨'] || '－')}（${esc(t['推奨の理由'])}）</div></td>
+    <td>${esc(t['見出し案'] || '－')}</td><td class="num">${esc(t['戦略'] || '－')}</td></tr>`; }).join('');
+}
+function flow(){
+  const ts = on();
+  $('fhead').innerHTML = [['LP', '離脱しそうなとき'], ['ポップアップ', ts.map(t => esc(t['テーマ名'])).join('／') || '未選択'], ['友だち追加', '入口のタグ'], ['診断', 'Q1〜Q3でタグ'], ['シナリオ', '段階0〜6'], ['LP', '購入（CV）で停止']]
+    .map(([b, s]) => `<div class="step"><b>${esc(b)}</b>${s}</div>`).join('');
+  let h = '<div class="lh"></div>' + ST.map(s => `<div class="lh">${esc(s['段階'])} ${esc(s['目的'])}<br>${esc(s['タイミング'].split('（')[0])}</div>`).join('') + '<div class="lh">ゴール</div>';
+  ts.forEach(t => { const id = t['テーマID'];
+    h += `<div class="lt">${esc(t['テーマ名'])}<small>${esc(S.entry[id])}・ニーズ ${esc(t['ニーズ'])}</small></div>`;
+    t['段階'].forEach(s => { const k = id + '-' + s['段階'], none = s['状態'] === '材料なし', shared = s['状態'].startsWith('共通');
+      const kinds = {}; s['条件'].forEach(c => kinds[c['比較の区分']] = (kinds[c['比較の区分']] || 0) + 1);
+      h += `<button class="node ${none ? 'none' : S.stage[k] ? 'pick' : 'off'} ${shared ? 'shared' : ''} ${cur === k ? 'sel' : ''}" data-n="${esc(k)}" aria-pressed="${!!S.stage[k]}">
+        <span class="k">${esc(s['状態'] === '材料あり' ? (s['材料元'].split('／').filter(x => /-O/.test(x)).join('・') || s['材料元'].split('／')[0]) : s['状態'])}</span>
+        <span class="m">ニーズ ${nd(s['ニーズ'])}</span><span class="chips">${Object.entries(kinds).map(([a, b]) => chip(a, b)).join('')}</span></button>`; });
+    h += '<div class="cv">購入</div>';
+  });
+  if (!ts.length) h += '<div style="grid-column:1/-1" class="small">ポップアップに出すテーマを選んでください。</div>';
+  $('lanes').innerHTML = h;
+}
+function detail(){
+  if (!cur) return; const [id, n] = cur.split('-'); const t = TH.find(x => x['テーマID'] === id); const s = t['段階'].find(x => String(x['段階']) === n);
+  const brs = D['分岐'].filter(b => S.br[b['分岐ID']] && b['動き'].includes('段階' + n)).map(b => b['分岐ID'] + ' ' + b['きっかけ']);
+  $('detail').innerHTML = `<h3>${esc(t['テーマ名'])}｜段階${esc(n)} ${esc(s['目的'])}</h3>
+    <p class="small">${esc(s['タイミング'])}・状態：${esc(s['状態'])}・材料元：${esc(s['材料元'])}・ニーズ ${nd(s['ニーズ'])}</p>
+    <b>材料</b><ul>${s['材料'].map(x => `<li>${esc(x)}</li>`).join('') || '<li>なし</li>'}</ul>
+    <b>合致度（条件ごと）</b><ul>${s['条件'].map(c => `<li>${chip(c['比較の区分'])} ${esc(c['条件'])}<div class="small">自社 ${esc(c['自社'])}・リンク先：${esc(c['リンク先'])}</div></li>`).join('') || '<li>条件なし</li>'}</ul>
+    ${s['表現の注意'] ? `<b>表現の注意</b><p>${esc(s['表現の注意'])}</p>` : ''}
+    ${n === '4' || n === '0' ? `<b>LPのパーツ</b><p>${esc(t['LPパーツ'].join('・') || 'なし')}</p>` : ''}
+    ${brs.length ? `<b>この段階に効く分岐</b><ul>${brs.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+    <p><button id="tog" class="${S.stage[cur] ? 'on' : ''}">${S.stage[cur] ? '採用中（押すと外す）' : '不採用（押すと採用）'}</button></p>`;
+}
+function diag(){
+  const ids = new Set(on().map(t => t['テーマID']));
+  $('diag').innerHTML = D['診断'].map(q => { const k = q['設問'].slice(0, 2);
+    const os = k === 'Q1' ? q['選択肢'].filter(o => ids.has(o['ID'])) : q['選択肢'];
+    return `<h3>${esc(q['設問'])}（${esc(q['タグ'])}のタグ）</h3>` + (os.map(o => `<label class="opt"><input type="checkbox" data-q="${esc(k + '-' + o['ID'])}" ${S.q[k + '-' + o['ID']] ? 'checked' : ''}>${esc(o['文'])}<span class="small">${esc(o['ID'])}</span></label>`).join('') || '<p class="small">該当なし（採用テーマにCEPがない）</p>'); }).join('');
+}
+function br(){
+  $('br').innerHTML = D['分岐'].map(b => `<label class="opt"><input type="checkbox" data-b="${esc(b['分岐ID'])}" ${S.br[b['分岐ID']] ? 'checked' : ''}><span><b>${esc(b['分岐ID'])}</b> ${esc(b['きっかけ'])} → ${esc(b['動き'])}</span></label>`).join('');
+  const ids = new Set(on().map(t => t['テーマID']));
+  const ps = D['LPパーツ'].filter(p => (p['テーマID'] && ids.has(p['テーマID'])) || p['行動']);
+  $('parts').innerHTML = ps.length ? '<ul>' + ps.map(p => `<li>${esc(p['LP_ID'])}-${esc(p['順番'])} ${esc(p['見出し'])} → ${esc([p['テーマID'], p['行動']].filter(Boolean).join('・'))}</li>`).join('') + '</ul>' : 'なし';
+}
+function gap(){
+  const ids = new Set(on().map(t => t['テーマID'])); const g = {};
+  D['充足判定'].filter(r => ids.has(r['ID']) && r['状態'] !== '充足').forEach(r => { const k = r['項目'] + '|' + r['分類'];
+    (g[k] = g[k] || {項目: r['項目'], 分類: r['分類'], ids: [], 内容: new Set()}).ids.push(r['ID']); g[k].内容.add(r['内容']); });
+  const rows = Object.values(g);
+  $('gap').querySelector('tbody').innerHTML = rows.map(r => `<tr><td>${esc(r.項目)}</td><td>${esc(r.分類)}</td><td>${esc(r.ids.join('・'))}</td><td>${[...r.内容].map(esc).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="4">なし（テーマを選んでください）</td></tr>';
+}
+function tsv(){
+  const R = [['種類', 'ID', '採用', '値', 'メモ'], ['ポップアップの出し方', '', '○', S.mode, S.mode.startsWith('共通') ? S.common : '']];
+  const act = new Set(on().map(t => t['テーマID']));
+  TH.forEach(t => { const id = t['テーマID']; R.push(['テーマ', id, act.has(id) ? '○' : '×', S.entry[id], t['テーマ名']]); });
+  TH.filter(t => act.has(t['テーマID'])).forEach(t => t['段階'].forEach(s => { const k = t['テーマID'] + '-' + s['段階']; R.push(['段階', k, S.stage[k] && s['状態'] !== '材料なし' ? '○' : '×', s['状態'], s['目的']]); }));
+  D['診断'].forEach(q => { const k = q['設問'].slice(0, 2); q['選択肢'].forEach(o => { if (k === 'Q1' && !act.has(o['ID'])) return; R.push(['設問', k + '-' + o['ID'], S.q[k + '-' + o['ID']] ? '○' : '×', o['文'], q['タグ']]); }); });
+  D['分岐'].forEach(b => R.push(['分岐', b['分岐ID'], S.br[b['分岐ID']] ? '○' : '×', b['動き'], b['きっかけ']]));
+  $('tsv').textContent = R.map(r => r.map(x => String(x).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+}
+function all(){ figs(); mode(); ttab(); flow(); detail(); diag(); br(); gap(); tsv(); save(); }
+document.addEventListener('click', e => {
+  const m = e.target.closest('[data-m]'); if (m) { S.mode = m.dataset.m; all(); return; }
+  const n = e.target.closest('.node'); if (n && !n.classList.contains('none')) { const k = n.dataset.n; if (cur === k) S.stage[k] = !S.stage[k]; cur = k; all(); return; }
+  if (e.target.id === 'tog' && cur) { S.stage[cur] = !S.stage[cur]; all(); return; }
+  if (e.target.id === 'reset') { S = deflt(); cur = null; all(); $('msg').textContent = '推奨に戻しました'; return; }
+  if (e.target.id === 'copy') { navigator.clipboard.writeText($('tsv').textContent).then(() => $('msg').textContent = 'コピーしました', () => $('msg').textContent = 'コピーできませんでした。下の枠を選んでコピーしてください'); }
+});
+document.addEventListener('change', e => { const d = e.target.dataset;
+  if (d.t) S.themes[d.t] = e.target.checked; else if (d.c) S.common = d.c; else if (d.e) S.entry[d.e] = e.target.value;
+  else if (d.q) S.q[d.q] = e.target.checked; else if (d.b) S.br[d.b] = e.target.checked; else return; all(); });
+$('case').textContent = D['案件'];
+warns(); all();
+}
+</script>
+</body>
+</html>
