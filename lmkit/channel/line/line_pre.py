@@ -237,7 +237,7 @@ def build(argv):
     for w in warn: chk.append(('警告', w, '注意'))
 
     data = {'案件': os.path.splitext(os.path.basename(OUT))[0], 'ニーズの基準': f"最大のテーマ規模（{int(maxsc):,}）＝100",
-            '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '段階': STAGES, '分岐': BR, '診断': diag,
+            '入口': ENTRIES, 'ポップアップの出し方': MODES, '不足': lack, '不足の対応': LACK_ACT, '使わない対応': s(RU.get('使わない対応', 'この条件は使わない')), '段階': STAGES, '分岐': BR, '診断': diag,
             'テーマ': themes, 'ページ': pages, '不採用の対応': SKIP_ACT, '購入系のページ': BUY_PG, '充足判定': GP.to_dict('records'), '警告': warn}
     with open(os.path.splitext(OUT)[0] + '.json', 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
@@ -260,6 +260,7 @@ def build(argv):
             ('リンク先', '今のLP（LP対応が受けられる）／新規（LINE内のカード）'),
             ('ポップアップとシナリオ', 'ポップアップのテーマ＝クリエイティブを作るテーマ。シナリオのテーマ＝診断Q1・Q2の選択肢になり、段階0〜6を送るテーマ。1対1ではない。ポップアップのテーマはシナリオに含める（診断に答えない人はポップアップのテーマのシナリオへ）'),
             ('不足', '採用したシナリオ・段階で、ページ・コンテンツがない条件／自社の情報が不明な条件／オファー・価格が弱みの条件／未確定のURL／友だち限定特典の中身。対応（既定は先頭）とメモを選択TSVで後段に渡す'),
+            ('診断のスキップ', '選べる選択肢が1つ以下の設問は出さずに次の設問へ進む（1つのときはそのタグを自動で付ける）。選択TSVの 種類＝設問の扱い で後段に渡す'),
             ('不採用の段階', '送らない。対応（既定：次の段階へ進む）とメモを選択TSVで後段に渡す。残りの段階は友だち追加からの日数のまま。段階0は不採用にできない'),
             ('選択TSV', '遷移図で書き出す。列：種類・ID・採用・値・メモ。後段はこれだけを読む')]
     info = [('ファイルの種類', 'LINE・前段（工程07）。遷移図のデータと材料。後段は選択TSVで選んだ分だけ作る'),
@@ -302,7 +303,11 @@ def check(argv):
     if not pop: ng.append('ポップアップのテーマがない')
     if pop - scn: ng.append('シナリオにないポップアップのテーマ：' + '・'.join(sorted(pop - scn)))
     q1 = S[(S['種類'] == '設問') & S['ID'].str.startswith('Q1-') & (S['採用'] == '○')]
-    if len(q1) < 2: ng.append(f'Q1の選択肢が2つ未満（{len(q1)}）')
+    qh = S[S['種類'] == '設問の扱い']
+    for _, r in qh.iterrows():
+        n = int((S['種類'] == '設問').__and__(S['ID'].str.startswith(r['ID'] + '-')).__and__(S['採用'] == '○').sum())
+        if (r['採用'] == 'スキップ') != (n <= 1): ng.append(f"設問の扱いが選択肢の数と合わない：{r['ID']}（{r['採用']}・選択肢{n}）")
+    if len(qh) == 0: ng.append('設問の扱いの行がない')
     st0 = S[(S['種類'] == '段階') & S['ID'].str.endswith('-0') & (S['採用'] != '○')]
     if len(st0): ng.append('段階0が不採用：' + '・'.join(st0['ID']))
     bad = S[(S['種類'] == '段階') & (S['採用'] == '×') & ~S['値'].isin(d.get('不採用の対応', [])) & (S['値'] != '材料なし')]
@@ -312,7 +317,7 @@ def check(argv):
     for _, r in S[S['種類'] == '不足'].iterrows():
         ch = lk[r['ID']]['選択肢'] if r['ID'] in lk else d.get('不足の対応', {}).get('特典の内容', [])
         if r['値'] not in ch: ng.append(f"不足の対応が不明：{r['ID']}（{r['値']}）")
-    print('不足', int((S['種類'] == '不足').sum()), '／ポップアップ', len(pop), '／シナリオ', len(scn), '／Q1', len(q1), '／出し方', mode, '／NG', ng or 'なし')
+    print('スキップ', '・'.join(S[(S['種類'] == '設問の扱い') & (S['採用'] == 'スキップ')]['ID']) or 'なし', '／不足', int((S['種類'] == '不足').sum()), '／ポップアップ', len(pop), '／シナリオ', len(scn), '／Q1', len(q1), '／出し方', mode, '／NG', ng or 'なし')
     return 1 if ng else 0
 
 
