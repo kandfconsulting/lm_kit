@@ -17,7 +17,12 @@
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30p の版（正本）
+## 2026.11.30q の版（正本）
+- 読み直しを減らす。LINE・後段（line_post.py）と検索広告・後段（sem_post.py）の build が、出力.xlsx と同じ名前の `_要約.md` を出す（LINE：概要・検査のNG／警告／人が確認・確認事項・トーン。数字だけ違う行は1行にまとめる。検索広告：検査・広告グループ・広告文とアセットのNG・注意・トーン・入力依頼）。続きの会話は進捗.md と要約だけを読む。
+- tone.py に texts（設定フォルダの本文を ID・場所・本文1行で出す。--ids・--grep で絞る）と impact（トーンの行や --words の語が当たる本文IDだけを出す）を足した。
+- 確認：試行の案件で、xlsx は前の版（30p）と同じ（要約が増えるだけ）。LINE の要約は約6KB（xlsx 78KB・前段 .json 約5,500行を開かずに済む）。impact で TN16＝4件（R-C04・m2_s01・m2_c04・m6_c04）、--words あなた＝12件、texts --ids R-C04 で1件。
+
+## 2026.11.30p の版
 - LPのトーンを足した（docs/07_トーン_仕様.md）。追加データの新しい種類 tone（台帳の 効く先 は空、使う施策は SEM／SEO／LP・LPO／SNS・Display／LINE、必須の列 項目・扱い・トーン）。扱い＝取り入れる（人が確認）／言い換える（検査語の当たり＝注意）／使わない（NG）。任意の列で 施策・範囲（例：見出し）・検査語（特別な語：絵文字）を絞れる。雛形は strategy/conf_template/add（types.tsv に tone、tone_20260110.tsv は架空の例）。
 - 共通の部品 channel/tone.py（load・check・sheet_rows・show）。
 - 検索広告・後段（sem_post.py）：どのモードも `--case <案件フォルダ>` で SEM の行を読む。sheet の記入用mdにトーン、build に「トーン」「トーンの検査」シートと検査の1行、check にトーンの検査。広告文（見送りを除く）とアセットが対象。

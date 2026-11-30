@@ -4,6 +4,10 @@
 検査語のある行だけ機械で確かめる（扱い＝使わない→NG、言い換える→注意）。検査語のない行は「人が確認」。
 
   python3 -I tone.py show <案件フォルダ> [--channel SEM|LINE|…]   ← 施策で読む行を画面に出す
+  python3 -I tone.py texts <設定フォルダ> --channel LINE|SEM [--ids ID,ID] [--grep 語／語]
+        ← 本文だけの短い一覧（ID・場所・本文1行）。直す行だけを読むときに使う（xlsx・.json を開かない）
+  python3 -I tone.py impact <案件フォルダ> <設定フォルダ> --channel LINE|SEM [--tn TN08,TN12] [--words 語／語]
+        ← トーンの行（または語）が当たる本文IDだけを出す。検査語のない行は --words で語を指定する
 
 tone の行の列（共通の列のほか）：
   項目（文体・呼びかけ・見出しの形・組み立て・語彙・数字・記号・強さ・注記 など）
@@ -103,7 +107,66 @@ def sheet_rows(tone):
     return cols, [[('／'.join(t[c]) if c == '検査語' else t[c]) for c in cols] for t in tone]
 
 
+# 施策ごとの本文の置き場所（設定フォルダの中）：(ファイル, IDの列, 本文の列, 場所の列)
+TEXT_FILES = {
+    'LINE': [('line_post_text.tsv', '本文ID', '本文', '段階'), ('line_post_ins.tsv', 'ID', '本文', '種類'), ('line_post_content.tsv', 'ID', '中身', 'コンテンツ')],
+    'SEM': [('ad_text.tsv', '広告グループID', '文', '種類'), ('asset_text.tsv', '種類', '文', '範囲')],
+}
+
+
+def read_texts(conf, channel):
+    """設定フォルダの本文を [(ID, 場所, 範囲, 本文)] で返す。範囲は検査の範囲（SEMは 見出し・説明文 など）"""
+    import csv
+    out = []
+    for fn, idc, tc, wc in TEXT_FILES.get(channel, []):
+        p = os.path.join(conf, fn)
+        if not os.path.exists(p): continue
+        with open(p, encoding='utf-8') as f:
+            for r in csv.DictReader(f, delimiter='\t'):
+                txt = (r.get(tc) or '').replace('\\n', '\n')
+                if not txt.strip(): continue
+                kind = (r.get('種類') or '') if channel == 'SEM' else 'メッセージ'
+                if channel == 'SEM' and fn.startswith('asset'): kind = f"アセット {r.get('種類', '')}"
+                out.append(((r.get(idc) or '').strip(), f"{fn}:{(r.get(wc) or '').strip()}", kind, txt))
+                if channel == 'SEM' and fn.startswith('asset'):
+                    for c in ('説明1', '説明2'):
+                        if (r.get(c) or '').strip(): out.append(((r.get(idc) or '').strip(), f"{fn}:{c}", kind, r[c].strip()))
+    return out
+
+
+def _opt(a, k):
+    return a[a.index(k) + 1] if k in a else None
+
+
 if __name__ == '__main__':
+    a = sys.argv[1:]
+    if a and a[0] == 'texts' and len(a) >= 2:
+        ch = _opt(a, '--channel') or 'LINE'
+        ids = set(_sp((_opt(a, '--ids') or '').replace(',', '／')))
+        words = _sp(_opt(a, '--grep'))
+        n = 0
+        for i, where, kind, txt in read_texts(a[1], ch):
+            if ids and i not in ids: continue
+            if words and not hits(txt, words): continue
+            print(f"{i}\t{where}\t{txt.replace(chr(10), '⏎')}"); n += 1
+        print(f'# {n}件', file=sys.stderr); sys.exit()
+    if a and a[0] == 'impact' and len(a) >= 3:
+        ch = _opt(a, '--channel') or 'LINE'
+        tone, warn = load(a[1], ch)
+        want = set(_sp((_opt(a, '--tn') or '').replace(',', '／')))
+        words = _sp(_opt(a, '--words'))
+        T = read_texts(a[2], ch)
+        rows = [t for t in tone if not want or t['ID'] in want]
+        if words: rows.append({'ID': '指定の語', '項目': '', '扱い': '', '検査語': words, '範囲': ''})
+        for t in rows:
+            if not t['検査語']:
+                print(f"{t['ID']}（{t['項目']}・{t['扱い']}）：検査語なし。--words で語を指定すると当たる本文だけ出す（指定しないと全{len(T)}件が対象）"); continue
+            scope = _sp(t['範囲'])
+            hit = [(i, where, h) for i, where, kind, txt in T if not scope or any(x in kind for x in scope) for h in [hits(txt, t['検査語'])] if h]
+            ids = list(dict.fromkeys(i for i, _, _ in hit))
+            print(f"{t['ID']}（{'／'.join(t['検査語'])}）：{len(ids)}件 " + '・'.join(ids))
+        for w in warn: print('警告：' + w)
+        sys.exit()
     a = sys.argv[1:]
     if len(a) < 2 or a[0] != 'show':
         raise SystemExit(__doc__)

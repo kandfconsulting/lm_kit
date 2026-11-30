@@ -649,6 +649,7 @@ def build(argv, write=True):
         elif '使える条件0件' in r.get('メモ', ''):
             rows.append(('使える条件0件', r['ID'], '前段で条件をすべて「使わない」にした段階。本文は条件に触れず、ブリーフの材料で書くか、前段で不採用にする'))
     sheet('確認事項', ['区分', '対象', '内容'], rows, [12, 30, 80])
+    conf_rows = list(rows)
     # 選択
     head = list(M.sel[0].keys()) if M.sel else []
     sheet('選択', head, [[r.get(h, '') for h in head] for r in M.sel], [14, 10, 6, 40, 50])
@@ -656,7 +657,47 @@ def build(argv, write=True):
     sheet('検査', ['検査', '結果', 'メモ'], C, [50, 8, 60], colorcol=1)
     wb.save(out)
     print('saved', out)
+    md = write_summary(out, M, summ, C, conf_rows)
+    print('saved', md)
     return 1 if ng else 0
+
+
+def write_summary(out, M, summ, C, conf_rows):
+    """次の会話で読む短い要約（xlsx・.json を開かずに続きを始めるため）。出力.xlsx と同じ名前の _要約.md"""
+    from collections import Counter, OrderedDict
+    md = os.path.splitext(out)[0] + '_要約.md'
+    cnt = Counter(c[1] for c in C)
+    L = [f"# {os.path.basename(os.path.splitext(out)[0])} の要約", '',
+         '次の会話はこの要約と進捗.md だけを読む。直す行は `tone.py texts <conf> --channel LINE --ids …` で本文だけ出し、直したら `line_post.py check` で確かめる（xlsx・.json は開かない）。', '',
+         '## 概要']
+    L += [f"- {k}：{v}" for k, v in summ if k != '警告']
+    def grouped(items):
+        """似た行（数字だけ違う）を1行にまとめる"""
+        g = OrderedDict()
+        for name, msg in items: g.setdefault(re.sub(r'\d+', 'N', name), []).append((name, msg))
+        out = []
+        for k, xs in g.items():
+            if len(xs) > 3: out.append(f"- {k}（{len(xs)}件）：" + '・'.join(re.sub(r'\D', '', n) or n for n, _ in xs))
+            else: out += [f"- {n}" + (f"：{m[:80]}" if m else '') for n, m in xs]
+        return out
+    L += ['', f"## 検査（{len(C)}件：" + '・'.join(f'{k} {v}' for k, v in sorted(cnt.items())) + '）']
+    for lv in ('NG', '警告', '人が確認'):
+        xs = [c for c in C if c[1] == lv]
+        if not xs: continue
+        L.append(f'### {lv}（{len(xs)}）')
+        L += grouped([(c[0], '' if lv == '人が確認' else c[2]) for c in xs])
+    g = OrderedDict()
+    for k, t, v in conf_rows:
+        if k == '警告': continue
+        g.setdefault(k, []).append((t, v))
+    L += ['', f"## 確認事項（警告は検査に出したので除く：{sum(len(x) for x in g.values())}件）"]
+    for k, xs in g.items():
+        L.append(f'### {k}（{len(xs)}）')
+        L += [f"- {t}：{str(v)[:80]}" for t, v in xs]
+    if M.tone:
+        L += ['', f'## トーン（{len(M.tone)}行。前段 .json から）'] + [f"- {t['ID']} {t['項目']}（{t['扱い']}）" + (f"：検査語 {'・'.join(t['検査語'])}" if t['検査語'] else '') for t in M.tone]
+    open(md, 'w', encoding='utf-8').write('\n'.join(L) + '\n')
+    return md
 
 
 if __name__ == '__main__':

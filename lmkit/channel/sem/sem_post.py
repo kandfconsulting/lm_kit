@@ -516,3 +516,17 @@ for name, df in CSVS.items():
     df.to_csv(os.path.join(up, name), index=False, sep='\t', encoding='utf-16', quoting=csv.QUOTE_MINIMAL)
 open(os.path.join(up, 'README.txt'), 'w', encoding='utf-8').write(README_UP)
 print(OUT); [print('  ', *x) for x in chk]
+# 次の会話で読む短い要約（xlsx を開かずに続きを始めるため）
+md = os.path.splitext(OUT)[0] + '_要約.md'
+L = [f"# {os.path.basename(os.path.splitext(OUT)[0])} の要約", '',
+     '次の会話はこの要約と進捗.md だけを読む。直す広告文は `tone.py texts <conf> --channel SEM --ids <広告グループID>` で出し、直したら `sem_post.py check … --case <案件>` で確かめる（xlsx は開かない）。', '',
+     '## 検査'] + [f"- {a_}：{b_}（{c_}）" for a_, b_, c_ in chk]
+L += ['', '## 広告グループ'] + [f"- {r['広告グループ候補ID']} {r['広告グループ名']}（{r['キャンペーン名']}・{r['状態']}）登録KW {r['登録KW数']}" for _, r in GOUT.iterrows()]
+for title, df in (('広告文の検査で NG・注意', ADCHK), ('アセットの検査で NG', ASCHK)):
+    x = df[df['判定'].isin(['NG', '注意'] if 'NG・注意' in title else ['NG'])]
+    if len(x): L += ['', f'## {title}（{len(x)}）'] + [f"- {' '.join(str(v)[:60] for v in r.values)}" for _, r in x.iterrows()]
+if CASE:
+    x = TNCHK[TNCHK['判定'] != 'OK']
+    L += ['', f'## トーン（{len(TN)}行）'] + [f"- {r['検査']}：{r['判定']}" + (f"（{str(r['結果'])[:60]}）" if r['判定'] in ('NG', '注意') else '') for _, r in x.iterrows()]
+L += ['', '## 事業者への入力依頼'] + [f"- {' '.join(str(v)[:50] for v in r.values)}" for _, r in REQ.iterrows()]
+open(md, 'w', encoding='utf-8').write('\n'.join(L) + '\n'); print(md)
