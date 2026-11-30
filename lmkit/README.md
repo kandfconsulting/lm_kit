@@ -16,7 +16,11 @@
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.11.30l の版（正本）
+## 2026.11.30m の版（正本）
+- LINE・前段の遷移図（channel/line/page_template.html）：4b の遷移先の表で、長いパーツ名の選択肢が表を押し広げ、ページが横にはみ出していた（1280px で 1285px、390px で 655px）。表を固定幅にし、選択欄を枠の幅に収めた。CSSの1行だけで、データ・選択TSV・スクリプトは変えていない。
+- 確認：試行の案件の前段 .json（30k で作ったもの）から page を作り直し、ヘッドレスのブラウザで横はみ出しなし（1280px・390px）、スクリプトのエラー0。line_pre.py build の出力（.json）は 30l と一致。
+
+## 2026.11.30l の版
 - LINE・後段（channel/line/line_post.py）を新しい前段（30k）の受け渡しに合わせた。入力は前段の .json と選択TSVだけ（`--bdb` は使わない）。診断は .json の 診断＋選択TSVの 設問（Q1 テーマ／Q2 ペルソナ／Q3 重視／Q4 悩み）、差し込みの段階は選択TSVの 差し込み（line_post_ins の 段階は例外の指定だけ）、ボタンの行き先は選択TSVの 遷移先（パーツ<n>→LP-<n>・LPトップ→LP-TOP・カード）。LPのパーツと関心タグは .json から（LP-<n> は自動で作る）。禁止語は .json の 禁止語、本文の単位つきの数字は .json の 事実 にあるかを検査（ないとNG）、言い方の「Xは使わない」を検査し、対象テーマの言い方を「人が確認」に出す。前の型の .json・選択TSVは止める。B03の KUZEN の設定の文を副テーマなしに。
 - conf_template/line_post_rules.tsv：診断の役割を新しい型に、NG語_追加 をやめて 数字の例外 を足した。
 - channel/line/docs/（前段.md・後段.md・回答.md）：スキル lm-line-planner が読む手順。docs/07_line_後段_仕様.md に受け渡しの読み方とコマンド。
