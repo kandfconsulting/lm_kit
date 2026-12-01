@@ -344,8 +344,9 @@ class Model:
         for t in self.scen:
             js = self.resolve(t, b04)
             before = [x for x in self.texts if x['テーマID'] == t and x['段階'].isdigit() and 0 < int(x['段階']) < (js or 7)]
+            cut = [a_ for a_, b_, c_ in self.scale_out if b_ == t]   # 規模の設定で本文を外したテーマは警告（上限を戻せば送る）
             chk(f'{t} B01・B04：判定より前の段階にボタン', any(x['ボタン'] and x['遷移先'] for x in before),
-                f"判定＝段階{js}の配信前" if js else '判定の段階なし')
+                (f"判定＝段階{js}の配信前" if js else '判定の段階なし') + (f"（規模の設定で外した本文：{'・'.join(cut)}）" if cut else ''), '警告' if cut else 'NG')
         # 遷移先・リンク
         for x in self.texts + self.ins:
             if x.get('遷移先'):
