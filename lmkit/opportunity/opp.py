@@ -8,6 +8,12 @@
 # 属性表（lmkit/attrs.py）：案件の attrs/ に cond_p3・theme_p2 があれば、条件の属性（theme_id・条件・種類・比較の区分・基本フローの分類・
 #   差別化の余地・商品課題（弱み））とテーマ名は属性表の値で読む（なければ照合・ペルソナCEPのExcelから）。案件フォルダは末尾の
 #   --case、なければ照合ファイルが p3/ にあればその上
+# 版2（購買セグメントと選び方のタイプ）：照合の比較・属性表 cond_p3 の「区分」「セグメント」を読む。区分がわかる条件があるとき（V2）だけ：
+#   O3 は優先寄りの条件で自社○があるときだけ作り、必須寄りの条件は入れない（必須で自社○は「守る」）。O4 は自社×の条件を入れない（不明は残す）。
+#   自社適合性「高（差別化の候補あり）」は優先寄り（か不明）の条件の差別化に限る。O5 は06での順位をほかの型の後ろに回し、「商品の改善（O5）」シートに別に示す。
+#   セグメントが共通（SEG00）以外の条件があるテーマだけ、そのセグメントの施策機会ID を {theme_id}-{セグメントID}-{型} に分ける。
+#   属性表 seg_p2 があれば「対象者（ペルソナ）」の列を「主なセグメント・タイプ」（theme_p2）にする。属性表 opp_p4（theme_id・変化の型・セグメント・主軸の条件）を書く。
+#   区分・セグメントの情報がなければ、出力は前の版と同じ
 # 検査にNGがあれば、出力を書いたうえで終了コード1で終わる
 # 施策機会＝テーマ×変化の型（O1認知／O2理解・不安の解消／O3比較で選ばれる／O4購入の後押し／O5商品の改善）。ID＝{テーマID}-{型}（作り直しても変わらない）
 import sys, os, re, pandas as pd
@@ -94,6 +100,23 @@ if A:
     attrs.overlay(U['比較'],A,'cond','条件ID',{'theme_id': 'テーマID', '条件': '条件', '種類': '種類', '比較の区分': '比較の区分', '基本フローの分類': '基本フローの分類', '差別化の余地': '差別化の余地', '商品課題（弱み）': '商品課題（弱み）'})
     for sh in ('CEP','選び方・手段の入口'): attrs.overlay(P[sh],A,'theme','ID',{'テーマ名':'名前'})
     print('属性表から読む：'+'・'.join(os.path.basename(f) for f in A.files.values()))
+# ---------- 版2：区分とセグメント ----------
+SEG0='SEG00'; cmp0=U['比較']
+for c_,d_ in (('区分','不明'),('区分の確度',''),('セグメント',SEG0)):
+    if c_ not in cmp0.columns: cmp0[c_]=d_
+if A: attrs.overlay(cmp0,A,'cond','条件ID',{'区分':'区分','区分の確度':'区分の確度','セグメント':'セグメント'})
+cmp0[['区分','区分の確度','セグメント']]=cmp0[['区分','区分の確度','セグメント']].fillna('').astype(str)
+cmp0.loc[cmp0['区分']=='','区分']='不明'; cmp0.loc[cmp0['セグメント']=='','セグメント']=SEG0
+V2=bool((cmp0['区分']!='不明').any() or (cmp0['セグメント']!=SEG0).any())
+SEGA=A.get('seg',{}) if A else {}; THA=A.get('theme',{}) if A else {}
+segname=lambda g: f"{g} {SEGA.get(g,{}).get('名前','')}".strip()
+def ids_share(v):
+    out=[]
+    for x in [y for y in str(v).split('／') if ':' in y]:
+        i,r=x.split(':',1)
+        try: out.append(f"{segname(i)} {float(r):.0%}"+('（下限未満）' if SEGA.get(i,{}).get('下限未満')=='○' else ''))
+        except ValueError: out.append(x)
+    return ' / '.join(out)
 units=pd.concat([P['CEP'].assign(種別='CEP'),P['選び方・手段の入口']])
 TH={r['ID']:r for _,r in units.iterrows()}
 GROW={r['ID']:s(r['判定']) for _,r in P['CEPの伸び'].iterrows()}
@@ -102,8 +125,9 @@ BRF={r['ID']:r for _,r in B.iterrows()}
 cmp_=U['比較']; app=U['訴求']
 matched=set(cmp_['テーマID'])
 
-def kws(t,stages):
+def kws(t,stages,sg=None):
     k=kw[kw['CEP・選び方のID']==t]
+    if sg and sg!=SEG0 and 'セグメント' in k.columns: k=k[k['セグメント'].astype(str)==sg]   # セグメントの施策機会はそのセグメントの語（KW対応のセグメント列）
     if stages: k=k[k['ジャーニー'].apply(lambda j: any(x in j for x in stages))]
     return k
 def apps_for(cids):
@@ -120,24 +144,31 @@ for t,u in TH.items():
     if t not in matched:
         unmet.append(dict(テーマID=t,テーマ名=name,条件ID='',区分='未照合',内容='照合していないテーマ（工程05の対象外）',規模=int(tot),扱い='照合してから施策機会にする／見送り（理由を記録）'))
         continue
-    c=cmp_[cmp_['テーマID']==t]
-    info=c[(c['種類']=='情報')&(c['自社'].isin(['×','△']))]
-    prod=c[((c['種類'].isin(['商品','実績','情報']))&(c['自社']=='○'))|((c['種類']=='商品')&(c['自社'].isin(['×','△']))&(c['基本フローの分類']!='商品課題'))]
-    push=c[c['種類'].isin(['価格','実績','オファー'])]
-    issue=c[c['基本フローの分類']=='商品課題']
-    for _,r in c[c['基本フローの分類'].isin(['商品課題','要確認'])].iterrows():
+    c_all=cmp_[cmp_['テーマID']==t]
+    for _,r in c_all[c_all['基本フローの分類'].isin(['商品課題','要確認'])].iterrows():
         unmet.append(dict(テーマID=t,テーマ名=name,条件ID=r['条件ID'],区分=r['基本フローの分類'],内容=r['条件'],規模=int(tot),
             扱い='商品・オファーの課題（O5）' if r['基本フローの分類']=='商品課題' else '事業者に確認（値が不明）'))
-    plan=[]
-    if t.startswith('C') and tot and aw/tot>=TH_AWARE: plan.append(('O1',pd.DataFrame(columns=c.columns),['課題認知']))
-    if len(info): plan.append(('O2',info,None))
-    if (prod['種類']!='実績').any(): plan.append(('O3',prod,['比較検討','情報探索','購入']))   # 実績だけでは作らない
-    if len(push): plan.append(('O4',push,['比較検討','購入']))
-    if len(issue): plan.append(('O5',issue,None))
-    for ty,conds,st in plan:
-        k=kws(t,st); v=k['検索数'].sum()
+    sgs=sorted(set(c_all['セグメント']))   # セグメントが共通以外の条件があるテーマだけ、セグメントごとに施策機会を分ける
+    for sg in sgs:
+      c=c_all[c_all['セグメント']==sg] if len(sgs)>1 else c_all
+      pre=t if sg==SEG0 else f'{t}-{sg}'
+      tv=V2 and bool((c['区分']!='不明').any())   # このテーマ（セグメント）に区分がわかる条件がある
+      info=c[(c['種類']=='情報')&(c['自社'].isin(['×','△']))]
+      prod=c[((c['種類'].isin(['商品','実績','情報']))&(c['自社']=='○'))|((c['種類']=='商品')&(c['自社'].isin(['×','△']))&(c['基本フローの分類']!='商品課題'))]
+      push=c[c['種類'].isin(['価格','実績','オファー'])]
+      issue=c[c['基本フローの分類']=='商品課題']
+      if V2: push=push[push['自社']!='×']   # O4 は自社×の条件を入れない（×の後押しは事業側の課題）。不明は残す（未確定＝07で事業者に確認する合図）
+      if tv: prod=prod[prod['区分']!='必須寄り']          # 必須の条件は O3（比較で選ばれる）に入れない
+      plan=[]
+      if sg==SEG0 and t.startswith('C') and tot and aw/tot>=TH_AWARE: plan.append(('O1',pd.DataFrame(columns=c.columns),['課題認知']))
+      if len(info): plan.append(('O2',info,None))
+      if (prod['種類']!='実績').any() and (not tv or ((prod['区分']=='優先寄り')&(prod['自社']=='○')).any()): plan.append(('O3',prod,['比較検討','情報探索','購入']))   # 実績だけでは作らない。区分がわかるときは優先の条件で自社○があるときだけ
+      if len(push): plan.append(('O4',push,['比較検討','購入']))
+      if len(issue): plan.append(('O5',issue,None))
+      for ty,conds,st in plan:
+        k=kws(t,st,sg); v=k['検索数'].sum()
         if ty in ('O3','O4') and v==0: continue          # 比較・購入の検索がないテーマには作らない
-        opps.append(dict(id=f'{t}-{ty}',t=t,name=name,ty=ty,conds=conds,kw=k,vol=int(v)))
+        opps.append(dict(id=f'{pre}-{ty}',t=t,name=name,ty=ty,conds=conds,kw=k,vol=int(v),sg=sg,tv=tv))
 
 # ---------- 列の組み立て ----------
 def fit(o):
@@ -158,7 +189,7 @@ def fitness(o):
     if o['ty']=='O1':
         return '中（解決手段の情報で応える。商品の差は別）'
     if (c['自社']=='不明').any(): return '未確定（自社が不明の条件あり）'
-    if o['ty']=='O3' and (c['比較の区分']=='差別化の候補').any(): return '高（差別化の候補あり）'
+    if o['ty']=='O3' and (c[c['区分']!='必須寄り'] if o.get('tv') else c)['比較の区分'].eq('差別化の候補').any(): return '高（差別化の候補あり）'   # 区分がわかるときは優先（か不明）の条件の差別化だけ
     if o['ty']=='O2': return '高（情報を足せば応えられる）'
     return '中（同質・一部）'
 rows=[]; link_kw=[]; link_c=[]
@@ -175,7 +206,9 @@ for o in opps:
     rows.append({'施策機会ID':o['id'],'テーマID':t,'テーマ名':o['name'],'種別':s(u.get('種別')),
         '変化の型':f"{o['ty']} {R[o['ty']]['名前']}",
         '対象の段階':'／'.join(x for x in ['課題認知','情報探索','比較検討','購入'] if x in '／'.join(o['kw']['ジャーニー'])) or '－',
-        '対象者（ペルソナ）':'／'.join(sorted(set('／'.join(o['kw']['ペルソナ'].dropna().astype(str)).split('／'))-{'','nan'})) or '－（ペルソナの語なし）',
+        **({'主なセグメント・タイプ':(f"{segname(o['sg'])}（このセグメントの施策機会）" if o['sg']!=SEG0 else ids_share(THA.get(t,{}).get('主なセグメント','')) or f'{SEG0} 共通')+
+                ('。タイプ：'+ids_share(THA.get(t,{}).get('主なタイプ','')) if THA.get(t,{}).get('主なタイプ') else '')} if SEGA else
+           {'対象者（ペルソナ）':'／'.join(sorted(set('／'.join(o['kw']['ペルソナ'].dropna().astype(str)).split('／'))-{'','nan'})) or '－（ペルソナの語なし）'}),
         'テーマ規模':int(kws(t,None)['検索数'].sum()),'施策機会規模（紐づくKWの検索数）':o['vol'],'うち直接のKWの検索数':dv,'KW数':len(o['kw']),
         '代表KW':' / '.join(o['kw'].sort_values('検索数',ascending=False)['KW'].head(3)),
         '現在の状態':s(tx['現在の状態']) if tx is not None else '（未記入）',
@@ -194,16 +227,18 @@ for o in opps:
         '取りこぼし（競合だけに届く割合）':'未計測（到達率の対象外）' if rc is None else rc['競合だけに届く割合（自社の取りこぼし）'],
         '表現の注意':'／'.join(sorted(set(s(a['表現の注意']) for a in (ap or [a for _,a in app[app['テーマID']==t].iterrows()]))-{''}))[:400] or '（テーマに訴求なし。ブリーフの注意を見る）',
         '確度':'案（照合・ブリーフが案）'+('／精度：'+s(u.get('精度のフラグ')) if s(u.get('精度のフラグ')) else '')+('／ブリーフの注意：'+s(br.get('注意（医療・安全）'))[:160] if s(br.get('注意（医療・安全）')) else ''),
-        '文の状態':'記入済み' if tx is not None and s(tx['現在の状態']) and s(tx['理想の状態']) else '未記入'})
+        '文の状態':'記入済み' if tx is not None and s(tx['現在の状態']) and s(tx['理想の状態']) else '未記入',
+        **({'セグメント':o['sg'],'主軸の条件':'・'.join(c.loc[(c['区分']=='優先寄り')&(c['自社']=='○'),'条件ID']) if len(c) else ''} if V2 else {})})
     for _,k in o['kw'].iterrows():
         rl,why_=relevance(k['KW']); ft=FIT.get((o['ty'],rl),'－')
         link_kw.append({'施策機会ID':o['id'],'NO':k['NO'],'KW':k['KW'],'検索数':int(k['検索数']),'ジャーニー':k['ジャーニー'],'GID':k['GID'],
             'KWの関連性':rl,'施策機会との適合性':ft,'KWの役割':ROLE.get(ft,'－'),'判定理由':f"{why_}×{o['ty']}"})
     for _,r in c.iterrows(): link_c.append({'施策機会ID':o['id'],'条件ID':r['条件ID'],'条件':r['条件'],'種類':r['種類'],'自社':r['自社'],'比較の区分':r['比較の区分'],'LP対応':r['LP対応'],'基本フローの分類':r['基本フローの分類'],
-        '訴求（テーマ#番号）':'／'.join(f"{a['テーマID']}#{a['番号']}" for a in apps_for([r['条件ID']]))})
+        '訴求（テーマ#番号）':'／'.join(f"{a['テーマID']}#{a['番号']}" for a in apps_for([r['条件ID']])),
+        **({'区分':r['区分'],'区分の確度':r['区分の確度'],'セグメント':r['セグメント']} if V2 else {})})   # 区分を条件対応に引き継ぐ（版2）
 O=pd.DataFrame(rows)
 rank={'A':0,'B':1,'C':2}; fr={'高':0,'中':1,'未':2,'低':3}
-O['06での順位']=O.apply(lambda r:(rank[r['需要性'][0]],fr[r['自社適合性'][0]],-r['施策機会規模（紐づくKWの検索数）']),axis=1).rank(method='first').astype(int)
+O['06での順位']=O.apply(lambda r:((r['変化の型'][:2]=='O5') if V2 else 0,rank[r['需要性'][0]],fr[r['自社適合性'][0]],-r['施策機会規模（紐づくKWの検索数）']),axis=1).rank(method='first').astype(int)   # 版2：O5 は順位の並びの後ろ（別に示す）
 O=O.sort_values('06での順位')
 U_=pd.DataFrame(unmet,columns=['テーマID','テーマ名','条件ID','区分','内容','規模','扱い'])
 
@@ -254,7 +289,15 @@ for _,r in O.iterrows():
     if e: bb.append(f"{r['施策機会ID']}：{e}")
 chk.append(('文の根拠（opp_text.tsv の根拠列）',('／'.join(bb) if bb else 'すべて記入')[:600],'OK' if not bb else 'NG'))
 chk.append(('opp_text.tsv の余分なID','／'.join(extra) or 'なし','OK' if not extra else '要確認'))
-used=set(c['条件ID'] for c in link_c); allc=set(cmp_['条件ID']); left=sorted(allc-used)
+if len(TXT) and 'セグメント' in TXT.columns:   # opp_text.tsv のセグメントの列（版2）：IDのセグメントと合うか
+    def seg_ok(i,g):
+        g=str(g).strip()
+        return (f'-{g}-' in i) if g not in ('',SEG0) else not re.search(r'-SEG\d+-',i)
+    sb=[f"{i}（{g or '空'}）" for i,g in TXT['セグメント'].items() if not seg_ok(i,g)]
+    chk.append(('opp_text.tsv のセグメント','／'.join(sb) or 'IDと一致','OK' if not sb else 'NG'))
+used=set(c['条件ID'] for c in link_c); allc=set(cmp_['条件ID'])
+if V2: used|=set(cmp_.loc[((cmp_['区分']=='必須寄り')&(cmp_['自社']=='○'))|(cmp_['基本フローの分類']=='要確認'),'条件ID'])   # 必須で自社○は「守る」（出場条件。施策機会にしない）。自社が不明は未対応ニーズ（要確認）に出る
+left=sorted(allc-used)
 chk.append(('どの施策機会にも入らない条件','／'.join(left) or 'なし','OK' if not left else '要確認'))
 na=(O['自社適合性'].str.startswith('未確定')).sum(); chk.append(('未確定（自社が不明）',f"{na} 件。07で事業者に確認",'注意' if na else 'OK'))
 lc=pd.DataFrame(link_c); dc=lc[lc['種類']!='実績'].groupby('条件ID')['施策機会ID'].nunique(); dd=sorted(dc[dc>1].index)
@@ -296,6 +339,7 @@ defs=pd.DataFrame([('施策機会','テーマ×変化の型。1テーマから�
     ('規模の重なり','1つのKWは複数の施策機会に入る（O2はテーマの全KW）。施策機会の規模を足し合わせない'),
     ('表現の注意','紐づく訴求の注意。紐づく訴求がない施策機会は、同じテーマの訴求の注意をすべて引き継ぐ'),
     ('文の状態','現在の状態・理想の状態は opp_text.tsv（Claudeが記入）。未記入でも他の列は出る'),
+    *([('区分・セグメント（版2）','照合の区分（必須寄り／優先寄り／不明。共通ブリーフ13の推定）とセグメント。O3 は優先寄りの条件で自社○があるときだけ作り必須の条件を入れない（必須で自社○は守る＝出場条件）。O4 は自社×の条件を入れない（不明は残し、自社適合性は未確定のまま）。自社適合性の高は優先（か不明）の条件の差別化。O5 は06での順位をほかの型の後ろにし、「商品の改善（O5）」シートに別に示す。セグメントが共通以外の条件があるテーマだけ、そのセグメントの施策機会IDを {テーマID}-{セグメントID}-{型} に分け、KWはそのセグメントの語（KW対応のセグメント列）。主軸の条件＝優先寄りで自社○の条件')] if V2 else []),
     ('文の根拠','opp_text.tsv の根拠列：現在の状態・理想の状態・消費者側の阻害要因の元にしたブリーフの項目番号（ブリーフNN）と生の声_根拠の質問ID（そのテーマの行）。文を書いた行で空欄・ほかの書き方はNG')]
     +([('人の判断','手順5の確認の判断（p4/conf/decisions.tsv：ID・判断・理由）。IDは施策機会ID、または未対応ニーズの条件ID・テーマID（未照合）。判断は '+'・'.join(DECIDE)+'。理由は必須。ルールの判定・06での順位は変えない')] if DEC is not None else []),columns=['項目','内容'])
 with pd.ExcelWriter(OUT,engine='openpyxl') as w:
@@ -306,6 +350,7 @@ with pd.ExcelWriter(OUT,engine='openpyxl') as w:
     pd.DataFrame(link_c).to_excel(w,'施策機会_条件対応',index=False)
     U_.to_excel(w,'未対応ニーズ',index=False)
     if DEC is not None: pd.DataFrame(dec_rows,columns=['ID','対象','判断','理由']).to_excel(w,'人の判断',index=False)
+    if V2: O[O['変化の型'].str[:2]=='O5'].to_excel(w,'商品の改善（O5）',index=False)   # O5 は順位の並びから外して別に示す（版2）
     rules.to_excel(w,'初期適性のルール',index=False)
     defs.to_excel(w,'定義',index=False)
     pd.DataFrame(chk,columns=['検査','結果','判定']).to_excel(w,'検査',index=False)
@@ -320,4 +365,7 @@ for ws in wb.worksheets:
         for c in col[1:]: c.alignment=Alignment(wrap_text=True,vertical='top')
 wb.save(OUT)
 print(OUT); [print('  ',*x) for x in chk]
+if CASE and mode=='build':   # 施策機会の属性表（attrs/opp_p4）：下流は施策機会IDで引く
+    print('属性表：'+attrs.write(CASE,'opp','p4',[{'施策機会ID':o['id'],'theme_id':o['t'],'変化の型':o['ty'],'セグメント':o.get('sg',SEG0),
+        '主軸の条件':'・'.join(o['conds'].loc[(o['conds']['区分']=='優先寄り')&(o['conds']['自社']=='○'),'条件ID']) if len(o['conds']) and '区分' in o['conds'] else ''} for o in opps]))
 if any(x[2]=='NG' for x in chk): sys.exit('検査にNGがある（出力は書いた）。直して作り直す')
