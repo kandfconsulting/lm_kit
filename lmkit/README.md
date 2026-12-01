@@ -7,7 +7,7 @@
 - write_sheets.py（記入用シート：cep / persona / posts / brief）
 - common.py（基本DBを1回だけ読み、中間ファイルから読む）
 - product_db/（商品DB。版は product_db/VERSION）：pdf_text.py（PDFのテキストと画像ページ）／pdb_input.py（入力xlsxの作成・行の追加）／pdb_schema.py（入力テンプレート）／pdb.py（合わせて検査し商品DBを出す）。設定の雛形は product_db/conf_template
-- opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文）
+- opportunity/opp.py（工程06 施策機会DB）：sheet（記入用md）／build（施策機会DB.xlsx。検査にNGがあれば終了コード1）。設定の雛形は opportunity/conf_template（channel_rules.tsv＝変化の型×施策の適性、opp_text.tsv＝Claudeが書く文と根拠、decisions.tsv＝手順5の人の判断）
 - channel/gap.py（工程07 共通：情報の充足判定。4分類）／channel/sem/sem_pre.py（工程07 検索広告・前段）：sheet（記入用md）／build（SEM前段.xlsx）。設定の雛形は channel/sem/conf_template（sem_rules.tsv＝採否のルール、business.tsv＝事業者の入力、group_text.tsv＝Claudeが書く名前と補足）。仕様は docs/07_sem_前段_仕様.md
 - channel/sem/sem_post.py（工程07 検索広告・後段、新規アカウント）：sheet（記入用md）／check（広告文の検査）／build（SEM後段.xlsx と upload/ の入稿用CSV）。設定の雛形は channel/sem/conf_template（post_rules.tsv・lp.tsv・brands.tsv・negatives.tsv・ad_text.tsv・test_text.tsv）。仕様は docs/07_sem_後段_仕様.md
 - channel/line/line_post.py（工程07 LINE・後段）：build（KUZENの設計シート LINE後段.xlsx・_要約.md・LINE内カードの Flex 下書き flex/<ID>.json）／check（検査だけ）。入力は前段の .json と選択TSVだけ。手順は channel/line/docs/（前段.md・後段.md・回答.md）。設定の雛形は channel/line/conf_template/line_post_*.tsv。仕様は docs/07_line_後段_仕様.md
@@ -18,7 +18,16 @@
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.01c の版（正本）
+## 2026.12.01d の版（正本）
+方針監査 版1・プロセス4（計画：プロジェクトの claude/方針監査_直しの計画.md の版1、監査：claude/方針監査.md のプロセス4・方針9の行「opp_text.tsv（現在・理想・阻害要因）に根拠の列がなく、検査も記入の有無しか見ない。手順5の確認（上位・未確定・未対応）の判断と、未照合の『見送り（理由を記録）』を書く場所がない」）。
+- opp_text.tsv に「根拠」列：3つの文（現在の状態・理想の状態・消費者側の阻害要因）の元にしたものを「／」で並べる。書けるのはブリーフの項目番号（ブリーフ05 など、共通ブリーフにある番号）と、生の声_根拠の質問ID（そのテーマの行）だけ。文を書いた行で空欄・ほかの書き方・別テーマの生の声は、検査「文の根拠」でNG。施策機会一覧に「文の根拠」列。sheet の記入用mdに、施策機会ごとのテーマの生の声（質問IDと判定）を出す。
+- p4/conf/decisions.tsv（任意。ID・判断・理由）：手順5の確認の判断を書く。IDは施策機会ID、または未対応ニーズの条件ID（商品課題・要確認）・テーマID（未照合）。判断は 進める・保留・見送り・事業者に確認・照合してから・事業側に返す のどれか。理由は必須。build が施策機会一覧と未対応ニーズに「人の判断」列（判断：理由）、「人の判断」シート、定義に1行を出す。ないID・判断の値の誤り・理由が空・同じIDが2行はNG。判断のない未確定・未対応ニーズは「注意」で列挙。ルールの判定・06での順位は変えない。ファイルがなければ列・シート・検査は出ない。
+- build：検査にNGがあれば、出力を書いたうえで終了コード1で終わる（前はNGでも0）。
+- 雛形：conf_template/opp_text.tsv に根拠の列、conf_template/decisions.tsv（見出しだけ）を足した。
+- 既存案件：作り直すときは opp_text.tsv に根拠の列を書く（ないと「文の根拠」がNG）。下流（戦略判断の extract.py、sem_pre.py、line_pre.py）は列名で読むので、列が増えても止まらない。未対応ニーズの「人の判断」は extract.py の page_data にそのまま入る（使い道は未定）。
+- 確かめたこと：試行案件（施策まで通っている案件）の p2・p3 と p4/conf で、2026.12.01c と新版の build を比べた。opp_text.tsv に根拠（試験用に全行へ ブリーフ05／ブリーフ12＋支持・部分支持の質問ID）を足し、decisions.tsv なしでは、違いは施策機会一覧の「文の根拠」列・定義の1行・検査の1行（OK）だけで、他の全シート・既存の列は一致。根拠の列がない元の opp_text.tsv では31行がNG（空欄）で終了コード1。不正な根拠（ない項目・別テーマの質問ID・自由な語・空欄）と decisions.tsv の5行（正しい2行、理由なし・ないID・判断の値の誤り各1行）で意図どおりNG・列・シートが出た。新旧の施策機会DB（decisions なし）から extract.py で作った page_data はバイト一致、sem_pre.py build（--strategy つき）は引き継ぎ情報（元のファイル名）以外の全シート一致。
+
+## 2026.12.01c の版
 方針監査 版1・プロセス3（計画：プロジェクトの claude/方針監査_直しの計画.md の版1、監査：claude/方針監査.md のプロセス3）。usp_match/VERSION は 2026.12.01c-usp5。
 - 方針6の行（「弱みのあるテーマでは実績・オファーの後押しを置くよう求め、置かないと警告が出る。弱みを訴求で埋め合わせる方向に働きうる」）：
   - usp_match/flow4.py を足した：U5 の4分類を lp-captures の tools/usp_flow4.py から移した（分類の決め方は同じ）。比較シートと「基本フローの分類」シートの下の表に「商品課題（弱み）」列（比較の区分が「弱み」で種類が商品・価格・実績・オファーの条件に○）、上の表にテーマごとの件数。基本フローの分類の値は変えない（ユーザー判断：印を足し、分類は変えない。下流の施策機会DB・戦略判断の結果は変わらない）。情報の弱みは伝え方の課題なので付けない。定義シートに3行（基本フローの分類・差別化の余地・商品課題（弱み））。
