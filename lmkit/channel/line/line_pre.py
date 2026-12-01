@@ -2,12 +2,15 @@
 # 使い方:
 #   python line_pre.py build 施策機会DB.xlsx 照合_訴求.xlsx 共通ブリーフ.xlsx ペルソナCEP.xlsx 設定フォルダ 出力.xlsx [--bdb 事業者側DB.xlsx] [--strategy strategy_channel_*.tsv] [--case 案件フォルダ]
 #       --case があれば strategy/add の LINE 向けの行（offer・price・wording・tone）を読む（tone＝LPのトーン、2026.11.30p〜）
+#       案件の attrs/ に属性表（cond_p3・theme_p2。lmkit/attrs.py）があれば、条件の属性（テーマID・条件・種類・比較の区分）と
+#       テーマの名前・種別・規模はそこから読む（案件フォルダは --case、なければ照合ファイルが p3/ にあればその上）
 #       → 出力.xlsx と 出力.json（遷移図のデータ）
 #   python line_pre.py page 出力.json 遷移図.html          ← page_template.html にデータを入れる
 #   python line_pre.py check 出力.json 選択.tsv            ← 遷移図で書き出した選択TSVの検査
 # 設定フォルダ（雛形は conf_template）：line_rules.tsv／line_text.tsv・line_parts.tsv・line_links.tsv・line_ng.tsv（Claudeが書く）／lp_pages.tsv（URLの一覧）
 # 仕様：docs/07_line_前段_仕様.md
 import sys, os, re, json, pandas as pd
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); import attrs  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import gap
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'strategy'))
@@ -71,6 +74,12 @@ def build(argv):
     CP = pd.read_excel(USP, sheet_name='比較').fillna('')
     AP = pd.read_excel(USP, sheet_name='訴求').fillna('')
     BF = pd.read_excel(BRIEF, sheet_name='ブリーフ一覧').fillna('')
+    A = attrs.load(CASE or attrs.case_of(USP)) if attrs.has(CASE or attrs.case_of(USP)) else None
+    if A:   # 属性表があれば条件・テーマの属性はそこから（Excel と同じ値なら触らない）
+        CM = {'theme_id': 'テーマID', '条件': '条件', '種類': '種類', '比較の区分': '比較の区分'}
+        attrs.overlay(CP, A, 'cond', '条件ID', CM)
+        attrs.overlay(CL, A, 'cond', '条件ID', {k: v for k, v in CM.items() if k != 'theme_id'})
+        attrs.overlay(BF, A, 'theme', 'ID', {'テーマ名': '名前', 'テーマの種類': '種別', '規模': '規模（月の検索回数の推計）'})
     PL = pd.read_excel(PCEP, sheet_name='ペルソナ一覧').fillna('')
     CE = pd.concat([pd.read_excel(PCEP, sheet_name='CEP').fillna(''),
                     pd.read_excel(PCEP, sheet_name='選び方・手段の入口').fillna('')], ignore_index=True).set_index('ID')

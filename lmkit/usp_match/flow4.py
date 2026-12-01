@@ -1,6 +1,6 @@
 """lm-usp-match の出力（照合_訴求.xlsx）に、基本フローの4分類を足す（U5）。
 
-  python3 -I -W ignore lmkit/usp_match/flow4.py <照合_訴求.xlsx>
+  python3 -I -W ignore lmkit/usp_match/flow4.py <照合_訴求.xlsx> [--case <案件フォルダ>]
 
 match.py の後に実行する（lp-captures の tools/usp_flow4.py を lmkit に移したもの。分類の決め方は同じ）。
 比較シートの各条件に次の3列を足し、「基本フローの分類」シート（上：テーマ×分類の件数、下：条件の一覧）を作る。
@@ -14,13 +14,21 @@ match.py の後に実行する（lp-captures の tools/usp_flow4.py を lmkit �
 - 商品課題（弱み）：比較の区分が「弱み」で、種類が情報以外（商品・価格・実績・オファー＝実体）のとき ○。
     基本フローの分類は変えずに、商品課題にも載せる印として付ける（方針6：実体の弱みを訴求・後押しで消さない）。
     情報の弱みは伝え方の課題（情報を足せば応えられる）なので付けない。
+最後に条件の属性表 <案件>/attrs/cond_p3_YYYYMMDD.tsv（条件ID・theme_id・条件・種類・比較の区分・基本フローの分類・差別化の余地・
+商品課題（弱み）。lmkit/attrs.py、列は attrs_schema/R2.tsv）を書く。案件フォルダは --case、なければ照合ファイルが p3/ にあればその上。
+どちらでもなければ書かない（下流は Excel から読む）。
 """
-import sys
+import os, sys
 import pandas as pd, openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-f = sys.argv[1]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import attrs
+ARGV = sys.argv[1:]; CASE = None
+if '--case' in ARGV:
+    i = ARGV.index('--case'); CASE = ARGV[i + 1]; del ARGV[i:i + 2]
+f = ARGV[0]
 CP = pd.read_excel(f, sheet_name='比較')
 
 
@@ -71,3 +79,13 @@ if '定義' in wb.sheetnames:
     d.append(['商品課題（弱み）', '比較の区分が「弱み」（競合が自社より上）で、種類が商品・価格・実績・オファー（実体）の条件に○。基本フローの分類は変えず、商品課題にも載せる印。実績・オファーの後押しの訴求を置いても消えない（後押しは比較の不安を減らす補助で、弱みそのものの解決ではない）。情報の弱みは伝え方の課題なので付けない'])
 wb.save(f)
 print(sm.to_string(index=False))
+
+# 条件の属性表（attrs/cond_p3）：下流（施策機会DB・戦略判断・LINE）は条件IDで引く
+case = CASE or attrs.case_of(f)
+if case:
+    rows = [{'条件ID': r['条件ID'], 'theme_id': r['テーマID'], '条件': r['条件'], '種類': r['種類'], '比較の区分': r['比較の区分'],
+             '基本フローの分類': r['基本フローの分類'], '差別化の余地': r['差別化の余地'], '商品課題（弱み）': r['商品課題（弱み）']}
+            for _, r in CP.iterrows()]
+    print('属性表：' + attrs.write(case, 'cond', 'p3', rows))
+else:
+    print('属性表：案件フォルダがわからないので書かない（--case で指定する）')
