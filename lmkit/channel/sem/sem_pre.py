@@ -7,13 +7,22 @@
 # 設定フォルダ（雛形は conf_template）：sem_rules.tsv（採否のルール）／business.tsv（事業者の入力。空でよい）
 #   ／group_text.tsv（Claudeが書く：広告グループ候補の名前と補足だけ。採否・分類・優先度はスクリプトが決める）
 # 仕様：docs/07_sem_前段_仕様.md（07-1 対象の抽出／07-2 組み替え／07-3 充足判定／07-4 追加調査・確認／07-5 対応方針）
+# 版2（購買セグメントと選び方のタイプ）：区分・タイプ・主軸の条件は属性表（lmkit/attrs.py の cond・opp・seg）から読む（なければ施策機会DB・照合の列）。
+#   案件フォルダは末尾の --case、なければ施策機会DBが p4/ にあればその上。区分・主軸の条件・タイプの情報があるとき（V2）だけ：
+#   必須で自社×の条件がある施策機会は保留（商品課題（必須））、共通（SEG00）以外のセグメントの施策機会は対象にしない（受け身の施策）、
+#   候補に「主軸の条件（優先）」「タイプ」ほかの列、sem_rules の「タイプで分ける」＝はい ならタイプで広告グループを分ける、
+#   主軸の条件（優先寄りで自社○）がある施策機会は表現の注意が強い語で保留にしない（後段の広告文の検査で管理）、
+#   競合キャンペーンにその競合への差別化・弱みの件数、弱みだけなら慎重（テスト）。なければ出力は前の版と同じ
 import sys, os, re, math, pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import gap
 
-ARGV = sys.argv[1:]; STRAT = ''
+ARGV = sys.argv[1:]; STRAT = ''; CASE = None
 if '--strategy' in ARGV:
     i = ARGV.index('--strategy'); STRAT = ARGV[i + 1]; ARGV = ARGV[:i] + ARGV[i + 2:]
+if '--case' in ARGV:
+    i = ARGV.index('--case'); CASE = ARGV[i + 1]; ARGV = ARGV[:i] + ARGV[i + 2:]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); import attrs
 mode = ARGV[0]; OPP, KDB, USP, CONF, OUT = ARGV[1:6]
 s = lambda v: '' if pd.isna(v) else str(v).strip()
 sp = lambda v: [w for w in re.split('[／/]', s(v)) if w]
@@ -38,6 +47,7 @@ ST_KEEP = sp(RU.get('戦略で分けて残す役割', '主／補助'))
 ST_HOLD = sp(RU.get('戦略で保留にする遷移先', '新しい情報ページ／LPを使わない'))
 ST_NONE = RU.get('戦略の割当がない施策機会の採否', '慎重（テスト）')
 ST_FREE = sp(RU.get('戦略の主で外す保留', '表現の注意'))
+BY_TYPE = RU.get('タイプで分ける', 'いいえ') == 'はい'   # 版2：タイプ（主軸の条件の対象のタイプ）で広告グループを分ける
 W = {k: float(v) for k, v in (x.split('=') for x in sp(RU.get('採否の重み', '採用候補=1／慎重（テスト）=0.3／保留=0／除外候補=0')))}
 BIZ = pd.read_csv(os.path.join(CONF, 'business.tsv'), sep='\t', dtype=str).fillna('') if os.path.exists(os.path.join(CONF, 'business.tsv')) else pd.DataFrame(columns=['項目', '値', '単位', '説明'])
 gp = os.path.join(CONF, 'group_text.tsv')
@@ -62,6 +72,30 @@ DB = DB.set_index('NO')
 O['型'] = O['変化の型'].str[:2]
 OD = O.set_index('施策機会ID')
 
+# ---------- 版2：区分・タイプ・主軸の条件（属性表。なければ施策機会DB・照合の列） ----------
+CASE = CASE or attrs.case_of(OPP)
+AT = attrs.load(CASE) if CASE and attrs.has(CASE) else None
+SEG0 = 'SEG00'
+CA = AT.get('cond', {}) if AT else {}; OA = AT.get('opp', {}) if AT else {}; SA = AT.get('seg', {}) if AT else {}
+def ckub(cid, r=None):   # 条件の区分・対象のタイプ（属性表 cond＞条件対応の列）
+    a = CA.get(str(cid), {})
+    return (a.get('区分') or (s(r.get('区分')) if r is not None else '') or '不明', a.get('対象のタイプ', ''))
+def oseg(oid):
+    a = OA.get(oid, {})
+    if a.get('セグメント'): return a['セグメント']
+    if s(OD.at[oid, 'セグメント']) if 'セグメント' in OD.columns and oid in OD.index else '': return s(OD.at[oid, 'セグメント'])
+    m = re.search(r'-(SEG\d+)-', oid); return m.group(1) if m else SEG0
+def omain(oid):   # 主軸の条件（優先寄りで自社○）：属性表 opp＞条件対応から求める
+    if OA.get(oid, {}).get('主軸の条件'): return [x for x in OA[oid]['主軸の条件'].split('・') if x]
+    cs = CL[CL['施策機会ID'] == oid]
+    return [r['条件ID'] for _, r in cs.iterrows() if ckub(r['条件ID'], r)[0] == '優先寄り' and s(r['自社']) == '○']
+CLK = {(r['施策機会ID'], r['条件ID']): ckub(r['条件ID'], r) for _, r in CL.iterrows()}
+V2 = any(k[0] != '不明' for k in CLK.values()) or any(OA.get(o, {}).get('主軸の条件') for o in OA) or any(v.get('層') == 'タイプ' for v in SA.values())
+def must_x(oid):   # 必須で自社×の条件
+    return [r['条件ID'] for _, r in CL[CL['施策機会ID'] == oid].iterrows() if CLK[(oid, r['条件ID'])][0] == '必須寄り' and s(r['自社']) == '×']
+def otype(oid):   # 施策機会のタイプ＝主軸の条件の対象のタイプ
+    return list(dict.fromkeys(t for c in omain(oid) for t in ckub(c)[1].split('・') if t))
+
 # ---------- 戦略判断の割当（任意） ----------
 SR = {}   # 施策機会ID → {役割, 遷移先, 戦略番号, 言い方}
 if STRAT:
@@ -74,6 +108,8 @@ def st_keep(oid): return oid in SR and any(r in SR[oid]['役割'] for r in ST_KE
 
 # ---------- 07-1 対象の抽出 ----------
 T = O[O['初期適性_SEM'].isin(TGT_FIT)].copy()
+SEGX = sorted(o for o in T['施策機会ID'] if oseg(o) != SEG0) if V2 else []   # 受け身の施策なので、セグメントは共通（SEG00）の行を使う
+T = T[~T['施策機会ID'].isin(SEGX)]
 TID = set(T['施策機会ID'])
 L = KL[KL['施策機会ID'].isin(TID)].copy()
 L['型'] = L['施策機会ID'].map(OD['型'])
@@ -142,6 +178,7 @@ for no in cand_nos:
         a['候補キー'] = f"K-{b}"; a['割当の理由'] = '③ 競合'
     else:
         a['候補キー'] = f"{best['施策機会ID']}-{best['GID']}"
+        if V2 and BY_TYPE and otype(best['施策機会ID']): a['候補キー'] += '-' + '・'.join(otype(best['施策機会ID']))   # タイプで分ける
         a['割当の理由'] = '紐づき1つ' if len(ok) == 1 else f"重複{len(ok)}件から：適合性{best['施策機会との適合性']}・{best['型']}"
     a['候補キー_元'] = a['候補キー']
     assign.append(a)
@@ -160,6 +197,7 @@ for i, r in A.iterrows():
         th = theme_of(r['施策機会ID'])
         cv = any(j in r['ジャーニー'] for j in CV_J)
         A.at[i, '候補キー'] = f"{th}-ETC-CV" if cv else f"{th}-ETC"
+        if V2 and BY_TYPE and otype(r['施策機会ID']): A.at[i, '候補キー'] += '-' + '・'.join(otype(r['施策機会ID']))   # タイプを混ぜない
         A.at[i, '割当の理由'] += '／小さい候補をまとめた'
     elif r['キャンペーン'] == '競合':
         A.at[i, '候補キー'] = 'K-その他'; A.at[i, '割当の理由'] += '／小さい候補をまとめた'
@@ -192,9 +230,14 @@ def judge_kw(r, skip_strong=False):
     if r['キャンペーン'] == '競合': return '採用候補', '競合（表現の注意：他社名の使用）'
     o = OD.loc[r['施策機会ID']]
     if o['型'] == 'O5': return '除外候補', '商品課題（O5）'
+    mx = must_x(r['施策機会ID']) if V2 else []   # 必須の条件を満たさないのに広告で集めない（方針4・6）
+    if mx:
+        kinds = set(CL.loc[(CL['施策機会ID'] == r['施策機会ID']) & CL['条件ID'].isin(mx), '種類'])
+        return ('保留', '商品課題（必須）：' + '・'.join(mx)) if kinds - {'情報'} else ('保留', '必須の条件の情報がない（情報を足すまで）：' + '・'.join(mx))
     lp = LP[r['施策機会ID']][0]
     if lp in ('新しいLP', '—'): return '保留', '遷移先が新しいLP（LP施策の待ち）' if lp == '新しいLP' else '遷移先LPなし'
     st = [] if skip_strong else strong(s(o['表現の注意']))
+    if st and V2 and omain(r['施策機会ID']): st = []   # 主軸の条件（優先寄りで自社○）があれば表現の注意では保留にしない（後段の広告文の検査で管理）
     if st: return '保留', '表現の注意が強い（' + '・'.join(st) + '）'
     if s(o['自社適合性']).startswith(HOLD_FIT): return '保留', '自社が不明の条件がある'
     if r['KWの関連性'] in ADOPT_REL and any(j in r['ジャーニー'] for j in ADOPT_J): return '採用候補', 'KWの関連性が直接×比較検討・購入×今のLP'
@@ -221,7 +264,24 @@ def judge_st(r):
     if any(d in dest for d in ST_HOLD): return '保留', f"戦略判断：遷移先が{dest}（LP施策の待ち）"
     return a, why
 RANK0 = {'採用候補': 0, '慎重（テスト）': 1, '保留': 2, '除外候補': 3}
-A[['採否', '採否の理由']] = A.apply(lambda r: pd.Series(judge_st(r)), axis=1)
+# 版2：競合キャンペーン：その競合への差別化（自社が上）・弱み（競合が上）の件数（照合の比較シート）。弱みだけなら慎重（テスト）
+GR3 = {'○': 3, '△': 2, '×': 1}
+CMPX = pd.read_excel(USP, sheet_name='比較').fillna('') if V2 else pd.DataFrame()
+def rival(b):
+    hit = [c for c in CMPX.columns if c not in ('自社',) and norm(c) and (norm(c) in norm(b) or norm(b) in norm(c))] if len(CMPX) and b else []
+    if not hit: return None
+    d = CMPX[CMPX['自社'].isin(GR3) & CMPX[hit[0]].isin(GR3)]
+    return int((d['自社'].map(GR3) > d[hit[0]].map(GR3)).sum()), int((d['自社'].map(GR3) < d[hit[0]].map(GR3)).sum()), hit[0]
+RIV = {}
+def judge_v2(r):
+    a, why = judge_st(r)
+    if V2 and r['キャンペーン'] == '競合':
+        b = sp(r['競合ブランド'])[0] if r['競合ブランド'] else ''
+        if b not in RIV: RIV[b] = rival(b)
+        x = RIV[b]
+        if x and x[0] == 0 and x[1] > 0: return '慎重（テスト）', f'競合（{b}）への弱みだけ（差別化0・弱み{x[1]}）。テストで確かめる'
+    return a, why
+A[['採否', '採否の理由']] = A.apply(lambda r: pd.Series(judge_v2(r)), axis=1)
 A['購入意図との適合'] = A.apply(intent_fit, axis=1)
 A['テーマID'] = A['施策機会ID'].map(theme_of)
 A['CPCあり'] = A['CPC（USD）'].notna()
@@ -266,6 +326,21 @@ for gid, g in A.groupby('広告グループ候補ID'):
               '使うLP': '／'.join(lps), 'LP対応': '／'.join(lpc), '表現の注意': '\n'.join(c for c in caution if c),
               '消費者側の阻害要因': '\n'.join(dict.fromkeys(s(OD.at[x, '消費者側の阻害要因']) for x in oids)) if oids else '',
               '確度': '／'.join(dict.fromkeys(s(OD.at[x, '確度']) for x in oids)) if oids else '観測（指名・競合の検索数）'})
+    if V2:   # 版2：主軸の条件（優先）・タイプ・必須の条件・訴求（後段の検査で使う）・競合への差別化と弱み
+        mains = list(dict.fromkeys(c for x in oids for c in omain(x)))
+        musts = list(dict.fromkeys(cid for x in oids for (o_, cid), k in CLK.items() if o_ == x and k[0] == '必須寄り'))
+        refs = [k for x in oids for v in CL.loc[CL['施策機会ID'] == x, '訴求（テーマ#番号）'] for k in sp(v) if k in APD.index]
+        def kubs(k): return [CLK.get((x, c), ckub(c))[0] for x in oids for c in sp(APD.at[k, '根拠の条件ID'])]
+        G[-1]['主軸の条件（優先）'] = '・'.join(mains)
+        G[-1]['タイプ'] = '・'.join(dict.fromkeys(t for x in oids for t in otype(x)))
+        G[-1]['必須の条件'] = '・'.join(musts)
+        G[-1]['主軸の訴求'] = '／'.join(dict.fromkeys(k for k in refs if any(c in mains for c in sp(APD.at[k, '根拠の条件ID']))))
+        G[-1]['守るの訴求'] = '／'.join(dict.fromkeys(k for k in refs if kubs(k) and all(v == '必須寄り' for v in kubs(k))))
+        G[-1]['タイプの訴求'] = '／'.join(dict.fromkeys(f"{t}:{k}" for k in refs for c in sp(APD.at[k, '根拠の条件ID']) for t in ckub(c)[1].split('・') if t))
+        bb = sp(g['競合ブランド'].iloc[0])[0] if camp == '競合' and g['競合ブランド'].iloc[0] else ''
+        x_ = RIV.get(bb) if bb else None
+        G[-1]['この競合への差別化・弱み'] = (f"差別化 {x_[0]}・弱み {x_[1]}（照合の{x_[2]}）" if x_ else '照合にない競合') if camp == '競合' and bb else ''
+        G[-1]['弱みだけの競合'] = '○' if x_ and x_[0] == 0 and x_[1] > 0 else ''
     if STRAT:
         G[-1]['戦略番号'] = '／'.join(dict.fromkeys(SR[x]['戦略番号'] for x in oids if x in SR))
         G[-1]['戦略の役割'] = '／'.join(f"{x}：{SR[x]['役割']}" for x in oids if x in SR) or ('—（指名・競合）' if camp != '一般' else '割当なし')
@@ -378,6 +453,12 @@ if STRAT:
     chk.append(('戦略判断の割当', f"{os.path.basename(STRAT)}（{ST_CH} の施策機会 {len(SR)}）" + (f"／SEMの対象外：{'／'.join(nt)}" if nt else ''), 'OK' if not nt else '注意'))
 else:
     chk.append(('戦略判断の割当', 'なし（06から作った。--strategy で strategy_channel_*.tsv を渡す）', '注意'))
+if V2:
+    chk.append(('共通以外のセグメントの施策機会（受け身の施策では使わない）', '／'.join(SEGX) or 'なし', '注意' if SEGX else 'OK'))
+    hm = A[A['採否の理由'].str.startswith(('商品課題（必須）', '必須の条件の情報がない'))]['施策機会ID'].unique().tolist()
+    chk.append(('保留（必須で自社×：商品課題（必須）・必須の条件の情報がない）', '／'.join(hm) or 'なし', '注意' if hm else 'OK'))
+    nm_ = G[(G['キャンペーン'] == '一般') & (G['採否'] == '採用候補') & (G['主軸の条件（優先）'] == '')]['広告グループ候補ID'].tolist()
+    chk.append(('主軸の条件（優先）がない採用候補', '／'.join(nm_) or 'なし', '注意' if nm_ else 'OK'))
 chk.append(('採否の内訳（候補）', '・'.join(f"{k} {v}" for k, v in G['採否'].value_counts().reindex(list(RANK)).dropna().astype(int).items()), '注意'))
 chk.append(('採否の内訳（KWの検索数）', '・'.join(f"{k} {int(v):,}" for k, v in A.groupby('採否')['検索数'].sum().reindex(list(RANK)).dropna().items()), '注意'))
 chk.append(('事業者への入力依頼', f"{len(REQ)} 件（前段はここで区切ってよい）", '注意' if len(REQ) else 'OK'))
@@ -406,6 +487,7 @@ defs = pd.DataFrame([
     ('実行の優先度', '施策対象規模×CPC×採否の重み（' + '／'.join(f"{k}={v:g}" for k, v in W.items()) + '）の順位。目標CPAの入力がない間は「仮」。CPCがない候補はキャンペーンの平均CPCで代替'),
     ('充足判定の状態', '充足／不足（4分類のどれか）／保留（LP施策の待ち）／見送り（対応する価値が低い・実現困難。理由を記録）'),
     ('4分類', '調査で取得可能／事業者の保有情報が必要／実行しないと分からない（テスト計画にする）／対応する価値が低い・実現困難（見送り）'),
+    *([('版2：区分・タイプ', f"属性表（cond・opp・seg）の区分・主軸の条件・対象のタイプを読む。必須で自社×の条件がある施策機会は保留を O5 の次に当てる（理由：商品・価格・オファーの条件なら商品課題（必須）、情報の条件なら必須の条件の情報がない）。共通以外のセグメントの施策機会は対象にしない（受け身の施策）。主軸の条件（優先寄りで自社○）がある施策機会は表現の注意が強い語で保留にしない（後段の広告文で管理）。タイプ＝主軸の条件の対象のタイプ（タイプで分ける：{'はい' if BY_TYPE else 'いいえ'}。はいなら広告グループ候補IDの末尾にタイプ）。競合キャンペーンは、照合の比較でその競合に自社が上（差別化）・下（弱み）の条件の数。弱みだけなら慎重（テスト）。主軸の訴求・守るの訴求・タイプの訴求は後段の見出しの検査で使う")] if V2 else []),
     ('事実と仮説', 'KW・検索数・CPC＝観測／採否・優先度＝ルールの判定（案）／訴求＝照合の案／訴求の効果＝配信しないと分からない')], columns=['項目', '内容'])
 KWOUT = A[['NO', 'KW', 'キャンペーン', '広告グループ候補ID', '施策機会ID', 'GID', 'テーマID', '検索数', 'CPC（USD）', '競合度', 'ジャーニー', 'KWの関連性', '施策機会との適合性', '購入意図との適合', '採否', '採否の理由', '割当の理由', '紐づく施策機会（すべて）']].sort_values(['広告グループ候補ID', '検索数', 'NO'], ascending=[True, False, True])
 KWOUT['検索数'] = KWOUT['検索数'].astype(int)

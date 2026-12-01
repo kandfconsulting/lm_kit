@@ -7,6 +7,9 @@
 # 設定フォルダ（雛形は conf_template）：post_rules.tsv／business.tsv／lp.tsv／brands.tsv（p2/conf の写し）
 #   ／negatives.tsv（共通の除外語。Claudeが案を書く）／ad_text.tsv・test_text.tsv（Claudeが書く）
 # 既存アカウントの改善は扱わない（別の仕様）。仕様：docs/07_sem_後段_仕様.md
+# 版2：前段の広告グループ候補に「主軸の条件（優先）」の列があるとき（区分・タイプがわかる案件）だけ、見出しの検査（主軸の条件の訴求が1本以上・
+#   必須だけを根拠にした見出しは「守る」として post_rules の「守るの見出しの上限」まで・タイプで分けたグループはそのタイプの訴求の見出し）と、
+#   弱みだけの競合のテスト計画を足す。列がなければ前の版と同じ
 import sys, os, re, csv, unicodedata, pandas as pd
 
 ARGV = sys.argv[:]
@@ -52,6 +55,7 @@ LPT = rd('lp.tsv'); LPU = dict(zip(LPT['LP'], LPT['URL']))
 BR = rd('brands.tsv'); NEG = rd('negatives.tsv', False)
 AT = rd('ad_text.tsv', False); TT = rd('test_text.tsv', False); AS = rd('asset_text.tsv', False)
 TAXOK = sp(RU.get('税込の語', '税込')); TAXNG = sp(RU.get('税抜の語', '税別／税抜'))
+KEEP_H = int(RU.get('守るの見出しの上限', '3') or 3)   # 版2：必須の条件だけを根拠にした見出しの本数の上限
 SNIP_H = sp(RU.get('構造化スニペットのヘッダー', 'タイプ／スタイル／モデル／ブランド／サービス／コース／設備'))
 
 norm = lambda x: re.sub(r'[\s　]', '', unicodedata.normalize('NFKC', str(x))).lower()
@@ -68,6 +72,7 @@ K = pd.read_excel(PRE, sheet_name='KW割当').fillna('')
 EX = pd.read_excel(PRE, sheet_name='除外候補KW').fillna('')
 RQ = pd.read_excel(PRE, sheet_name='事業者への入力依頼').fillna('')
 K['検索数'] = pd.to_numeric(K['検索数'], errors='coerce').fillna(0)
+V2 = '主軸の条件（優先）' in G.columns   # 版2：前段が区分・タイプを出したとき
 K['CPC（USD）'] = pd.to_numeric(K['CPC（USD）'], errors='coerce')
 
 # ---------- 07-6 キャンペーンと広告グループ ----------
@@ -248,6 +253,22 @@ def chk_ads(g):
         add('代表KWを含む見出し', 'なし' + ('（代表KWに禁止語を含むため入れない：' + '・'.join(bk) + '）' if bk else '（推奨。必須ではない）'), '注意')
     bad = [f"{t}（{b}）" for t, b in zip(a['文'], a['根拠']) if not (b in appeal_ids or re.fullmatch(r'LP:\d+(／LP:\d+)*', b) or b == '定型')]
     add('根拠', '／'.join(bad) or 'すべてあり', 'OK' if not bad else 'NG')
+    if V2 and GROW.at[g, 'キャンペーン名'].startswith('一般'):   # 版2：見出しの根拠と区分
+        mains = set(sp(GROW.at[g, '主軸の訴求'])); keeps = set(sp(GROW.at[g, '守るの訴求']))
+        hb = [sp(b) for b in hs['根拠']]
+        if s(GROW.at[g, '主軸の条件（優先）']):
+            n = sum(1 for b in hb if set(b) & mains)
+            add('主軸の条件（優先）の訴求の見出し', f"{n}本（主軸の訴求：{'／'.join(sorted(mains)) or 'なし'}）", 'OK' if n >= 1 else 'NG')
+        else: add('主軸の条件（優先）の訴求の見出し', 'この広告グループに主軸の条件がない（優先寄りで自社○の条件なし）', '注意')
+        nk = [t for t, b in zip(hs['文'], hb) if b and set(b) <= keeps]
+        add(f'守る（必須の条件だけ）の見出し（上限{KEEP_H}本）', f"{len(nk)}本" + ('：' + '／'.join(nk) if nk else ''), 'OK' if len(nk) <= KEEP_H else 'NG')
+        ty = [t for t in s(GROW.at[g, 'タイプ']).split('・') if t]
+        if ty:
+            tmap = {}
+            for x in sp(GROW.at[g, 'タイプの訴求']):
+                if ':' in x: t_, k_ = x.split(':', 1); tmap.setdefault(t_, set()).add(k_)
+            miss = [t for t in ty if not any(set(b) & tmap.get(t, set()) for b in hb)]
+            add('タイプの優先の条件の見出し', 'すべてのタイプにあり' if not miss else 'ない：' + '・'.join(miss), 'OK' if not miss else 'NG')
     return out
 ADCHK = pd.DataFrame([x for g in T.loc[T['状態'] != '見送り', '広告グループ候補ID'] for x in chk_ads(g)], columns=['広告グループID', '検査', '結果', '判定'])
 
@@ -351,6 +372,13 @@ for _, r in T[(T['キャンペーン名'] == '一般_課題認知テスト') & (
                '止める条件': 'CVRが一般_比較検討・購入の1/2未満' + ('' if CPA is None else f'、またはCPAが目標の1.5倍超'),
                '状態': '仮（目標CPAの入力なし）' if CPA is None else '目標CPAあり',
                '補足': s(TTD.at[r['広告グループ候補ID'], '補足']) if r['広告グループ候補ID'] in TTD.index else ''})
+if V2:   # 版2：弱みだけの競合（その競合に差別化がなく弱みがある）はテストで確かめる
+    for _, r in T[(T['キャンペーン名'] == '競合') & (T.get('弱みだけの競合', pd.Series('', index=T.index)) == '○')].iterrows():
+        TP.append({'広告グループID': r['広告グループ候補ID'], '広告グループ名': r['広告グループ名'], '変化の型': '競合（弱みだけ）',
+                   '仮説': s(TTD.at[r['広告グループ候補ID'], '仮説']) if r['広告グループ候補ID'] in TTD.index else '',
+                   '見る指標': 'CTR・CVR・CPA', '期間': f'{TEST_W}週（最初の2週は学習期間として判断しない）',
+                   '続ける条件': 'CVRが一般_比較検討・購入の1/2以上', '止める条件': 'CVRが一般_比較検討・購入の1/2未満（弱みを訴求で補わない）',
+                   '状態': '仮（目標CPAの入力なし）' if CPA is None else '目標CPAあり', '補足': s(r.get('この競合への差別化・弱み', ''))})
 TP.append({'広告グループID': '（全体）', '広告グループ名': '部分一致のテスト', '変化の型': '', '仮説': f'月{BROAD_CV}CVを超えた広告グループは、部分一致を足すとCVが増える',
            '見る指標': 'CV・CPA・検索語句', '期間': f'{TEST_W}週（テスト機能で50/50）', '続ける条件': 'CPAが元の1.2倍以内でCVが増える', '止める条件': 'CPAが元の1.2倍超', '状態': '条件待ち（CV実績）', '補足': ''})
 TP.append({'広告グループID': '（全体）', '広告グループ名': '2本目のRSA', '変化の型': '', '仮説': '訴求の型を変えた2本目を足すとCVが増える（Googleの推奨は有効性「良」以上を2本以上）',
