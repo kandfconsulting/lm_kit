@@ -436,7 +436,7 @@ if CASE:
 chk.append(('アセットの検査', f"NG {len(ng_as)}件・見送り {(ASCHK['判定']=='見送り').sum()}件", 'OK' if len(ng_as) == 0 and len(AS) else ('要記入' if not len(AS) else 'NG')))
 noad = [g for g in act['広告グループ候補ID'] if len(AT) == 0 or (AT['広告グループID'] == g).sum() == 0]
 chk.append(('広告文のない広告グループ', '／'.join(noad) or 'なし', 'OK' if not noad else 'NG'))
-nourl = [r['Ad Group'] for r in rsa if not r['Final URL']]
+nourl = [r['Ad group'] for r in rsa if not r['Final URL']]
 chk.append(('最終ページURL', '／'.join(nourl) or 'すべてあり', 'OK' if not nourl else 'NG'))
 chk.append(('予算・入札が「仮」', '目標CPA ' + ('なし→仮' if CPA is None else 'あり'), 'OK' if (CPA is not None or (T['予算・入札の状態'].str.startswith('仮')).all()) else 'NG'))
 notp = [x for x in TP['広告グループID'] if x != '（全体）' and not s(TP.set_index('広告グループID').at[x, '仮説'])] if len(TP) else []

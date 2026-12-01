@@ -344,7 +344,7 @@ class Model:
                 chk(f'LINE内カード {cid} の中身（Flex）', bool((c.get('中身') or '').strip()), 'line_post_content の 中身 が空だと Flex を作れない')
             if c.get('LPパーツ'):
                 chk(f'遷移先 {cid} のLPアンカー', False, f"パーツ{c['LPパーツ']}にアンカーを付ける（【要設定】）", '警告')
-                if self.parts: chk(f"遷移先 {cid} のLPパーツ{c['LPパーツ']}が事業者側DBにある", c['LPパーツ'] in self.parts)
+                if self.parts: chk(f"遷移先 {cid} のLPパーツ{c['LPパーツ']}が前段のLPのパーツにある", c['LPパーツ'] in self.parts)
         # 診断の使い道
         used_tags = set()
         for x in self.ins: used_tags.update(self.tags_of(x))
@@ -488,7 +488,7 @@ def build(argv, write=True):
     rows += [('テーマ', f'テーマ:{t}（{M.TH[t]["テーマ名"]}）', '流入経路、診断Q1（Q1の回答で上書き）', 'シナリオの振り分け、リッチメニュー') for t in sc]
     for q, o, txt, tag, memo in Q:
         if q == 'Q1': continue
-        use = '、'.join(sorted({f"{i['ID']}（{i['種類']}）" for i in M.ins if i['タグ'] == tag})) or (memo if '使わない' in memo else '（使い道なし）')
+        use = '、'.join(sorted({f"{i['ID']}（{i['種類']}）" for i in M.ins if tag in M.tags_of(i)})) or (memo if '使わない' in memo else '（使い道なし）')
         rows.append(({'Q2': 'ペルソナ', 'Q3': '重視', 'Q4': '悩み'}[q], tag, f'診断{q}「{txt}」', use))
     srcs = {}
     for x in T + M.ins:

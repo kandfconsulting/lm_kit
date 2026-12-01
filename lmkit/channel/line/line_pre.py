@@ -357,8 +357,9 @@ def build(argv):
     chk = []
     chk.append(('照合したテーマがテーマ候補にある', f"{len(matched & {t['テーマID'] for t in themes})}／{len(matched)}", 'OK' if matched <= {t['テーマID'] for t in themes} else 'NG'))
     chk.append(('ニーズの大きさの最大', str(max(t['ニーズ'] for t in themes)), 'OK' if max(t['ニーズ'] for t in themes) == 100 else 'NG'))
-    miss = [t['テーマID'] for t in themes if t['照合'] == '照合済み' for st in t['段階'] if st['段階'] in (3, 4, 5) and not st['状態']]
-    chk.append(('段階3〜5の状態', '空欄なし' if not miss else '・'.join(miss), 'OK' if not miss else 'NG'))
+    miss = [t['テーマID'] for t in themes if t['照合'] == '照合済み'
+            and all(st['状態'] == '材料なし' for st in t['段階'] if st['段階'] in (3, 4, 5))]
+    chk.append(('段階3〜5がすべて材料なしの照合済みテーマ', 'なし' if not miss else '・'.join(miss), 'OK' if not miss else '注意（段階3〜5を送れない）'))
     st_cnt = pd.Series([st['状態'] for t in themes if t['照合'] == '照合済み' for st in t['段階']]).value_counts().to_dict()
     chk.append(('段階の状態（照合済みテーマ）', '／'.join(f'{k} {v}' for k, v in st_cnt.items()), '参考'))
     chk.append(('ページ（URL単位）', f"{len(pages)}（購入系 {sum(1 for p in pages if p['種類'] in BUY_PG)}・テーマ付き {sum(1 for p in pages if p['テーマID'])}）", 'OK' if pages else '注意（lp_pages.tsv なし）'))

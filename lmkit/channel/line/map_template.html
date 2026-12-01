@@ -301,8 +301,14 @@ const DEST = S("遷移先コンテンツ");
 const destById = id => DEST.find(d=>d["ID"]===id);
 const BR = S("分岐");
 const br = id => BR.find(b=>b["分岐ID"]===id) || {};
-const B04 = {};
-String(br("B04")["この案件での扱い"]||"").replace(/(\w\d\d)：[^→]*→(\w\d\d)/g, (_,a,b)=>{B04[a]=b;});
+const B04 = {}, B04J = {};
+String(br("B04")["この案件での扱い"]||"").replace(/(\w\d\d)：段階(\d)の配信前に判定→(\w\d\d)?/g, (_,a,j,b)=>{B04J[a]=j; if(b) B04[a]=b;});
+const b04Stage = ln => B04J[ln.theme] || "4";
+function stageKeys(ln, s){
+  const i = SENT.indexOf(s), lo = i > 0 ? Number(SENT[i-1]) + 1 : 0, hi = Number(s);
+  const ks = []; for(let k = lo; k <= hi; k++) ks.push(`${ln.theme}-${k}`);
+  return ks;
+}
 const CHECK = S("確認事項");
 const DIAG = S("診断アンケート");
 const POPUPS = S("ポップアップ");
@@ -310,11 +316,13 @@ const ROUTES = S("流入経路");
 const KPI = S("計測とKPI");
 const LP_BASE = (String((destById("LP-TOP")||{})["リンク（雛形）"]||"").split("&")[0]) || "";
 
-function issuesFor(id, destId){
+function issuesFor(id, destId, opt={}){
   const out = [];
   CHECK.forEach(r=>{
-    const t = String(r["対象"]), c = String(r["内容"]);
-    if(t===id) out.push({level:"warn", text:`${r["区分"]}：${c}`});
+    const t = String(r["対象"]), c = String(r["内容"]), k = String(r["区分"]);
+    if(id && t===id) out.push({level:"warn", text:`${k}：${c}`});
+    else if(opt.stageKey && [].concat(opt.stageKey).includes(t)) out.push({level:"warn", text:`${k}（${t}）：${c}`});
+    else if(opt.evid && (k.startsWith("不足") || k==="事業者に確認") && String(opt.evid).includes(t)) out.push({level:"warn", text:`${k}（条件 ${t}）：${c}`});
     else if(destId && t===`遷移先 ${destId} のLPアンカー`) out.push({level:"warn", text:`${destId} のLPアンカー：${c}`});
     else if(t.startsWith("トーン") && c.split("／").some(x=>x.startsWith(id+"（"))) out.push({level:"warn", text:`${t}：${id} が該当`});
   });
@@ -410,8 +418,8 @@ function schedule(ln){
   return out;
 }
 function b04Applies(ln){
-  const idx4 = SENT.indexOf("4");
-  return !SENT.slice(0, idx4).some(s=>clickedAt(s, ln).length);
+  const j = Number(b04Stage(ln));
+  return !SENT.filter(s=>Number(s) < j).some(s=>clickedAt(s, ln).length);
 }
 function laneHasClicks(ln){ return SENT.some(s=>clickedAt(s, ln).length) || clickables("6", ln, "normal").some(it=>ck(ln,it.id)) || clickables("6", ln, "switch").some(it=>ck(ln,it.id)); }
 function condText(ln){
@@ -693,7 +701,7 @@ function branchNotes(stage, ln){
   const out = [];
   const b01 = br("B01"), b02 = br("B02"), b04 = br("B04");
   if(["0","1","2","4"].includes(stage)) out.push({level:"info", text:`B01：${b01["きっかけ"]} → ${b01["動き"]}`});
-  if(stage==="4") out.push({level:"info", text:`B04：この段階の配信前に「行動:リンククリック」がなければ、段階6を ${B04[ln.theme]||"?"} の内容に切り替え`});
+  if(stage===b04Stage(ln)) out.push({level:"info", text:`B04：この段階の配信前に「行動:リンククリック」がなければ、段階6を ${B04[ln.theme]||"?"} の内容に切り替え`});
   if(stage==="5") out.push({level:"info", text:`B02：${b02["きっかけ"]} → ${b02["動き"]}（${b02["この案件での扱い"].split("。").slice(-1)[0]||""}）`});
   return out;
 }
@@ -714,8 +722,13 @@ function renderStage(n){
   let h = head(`${ln.answered?ln.theme:"診断なし"} ／ 段階${n.stage}`, n.color, `${ln.label}　段階${n.stage} ${info.purpose}`, `${info.timing}　${m?m["メッセージID"]:""}`);
   h += situation(ln, n.stage, sch);
   if(!m){
-    const es = ENTRIES.filter(e=>e.theme===ln.theme).map(e=>e.pp["ポップアップID"]).join("、");
-    h += `<div class="note info">診断に答えていないため、段階0の診断結果は届きません。入口（${esc(es)}）の段階0のあと、翌日の段階1へ進みます。</div>`;
+    if(ln.answered){
+      const rs = issuesFor(null, null, {stageKey:stageKeys(ln, n.stage)});
+      h += `<div class="note info">この段階は送りません（次の段階へ進みます）。</div>` + (rs.length ? notes(rs) : "");
+    } else {
+      const es = ENTRIES.filter(e=>e.theme===ln.theme).map(e=>e.pp["ポップアップID"]).join("、");
+      h += `<div class="note info">診断に答えていないため、段階0の診断結果は届きません。入口（${esc(es)}）の段階0のあと、翌日の段階1へ進みます。</div>`;
+    }
     h += `</div>`; return h;
   }
   const isR = n.stage==="0";
@@ -728,7 +741,7 @@ function renderStage(n){
   h += insertBubbles(n.stage, ln);
   h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["配信日",m["配信日"]],["形式",m["形式"]],["クリックで付くタグ",m["クリックで付くタグ"]],["目的",m["目的"]],["根拠",m["根拠にしたデータ"]],["文字数",m["文字数"]]]);
   h += checkLine(m["検査"]);
-  const nl = [...changeNotes([m["メッセージID"], m["遷移先ID"]]), ...branchNotes(n.stage, ln), ...issuesFor(m["メッセージID"], m["遷移先ID"])];
+  const nl = [...changeNotes([m["メッセージID"], m["遷移先ID"]]), ...branchNotes(n.stage, ln), ...issuesFor(m["メッセージID"], m["遷移先ID"], {stageKey:stageKeys(ln, n.stage), evid:m["根拠にしたデータ"]})];
   if(!ln.answered && n.stage==="1") nl.unshift({level:"info", text:"ins_inv から診断に答えると、Q1で選んだテーマのレーンに合流します（図の点線）。"});
   h += notes(nl) + `</div>`;
   return h;
@@ -740,8 +753,8 @@ function renderStage6(n){
   let h = head(`${ln.answered?ln.theme:"診断なし"} ／ 段階6`, n.color, `${ln.label}　段階6 ${info.purpose}（${sw?"B04で切り替え":"通常"}）`, `${info.timing}　${m?m["メッセージID"]:""}`);
   h += situation(ln, "6", schedule(ln)["6"]);
   const applies = b04Applies(ln) === sw;
-  h += `<div class="note ${applies?"info":"warn"}">${applies ? "今の「押した」チェックでは、この人にはこちらが届きます。" : (sw ? "段階4の前までにリンクを押しているので、この人には届きません（通常の段階6が届く）。" : "段階4の前までにリンクを1回も押していないので、この人には届きません（B04で切り替わる）。")}</div>`;
-  if(sw) h += `<div class="note info" style="margin-top:12px">B04：段階4の配信前までに一度もリンクを押していない人は、段階6だけ ${esc(n.to)}（${esc(themeOf(n.to).short)}）のメッセージに切り替わります。${esc(br("B04")["KUZENでの設定"]||"")}</div>`;
+  h += `<div class="note ${applies?"info":"warn"}">${applies ? "今の「押した」チェックでは、この人にはこちらが届きます。" : (sw ? `段階${b04Stage(ln)}の前までにリンクを押しているので、この人には届きません（通常の段階6が届く）。` : `段階${b04Stage(ln)}の前までにリンクを1回も押していないので、この人には届きません（B04で切り替わる）。`)}</div>`;
+  if(sw) h += `<div class="note info" style="margin-top:12px">B04：段階${b04Stage(ln)}の配信前までに一度もリンクを押していない人は、段階6だけ ${esc(n.to)}（${esc(themeOf(n.to).short)}）のメッセージに切り替わります。${esc(br("B04")["KUZENでの設定"]||"")}</div>`;
   if(!m){ h += `<div class="note warn">切り替え先のメッセージが見つかりません。</div></div>`; return h; }
   h += `<h3>届くメッセージ</h3><div class="chat">${bubble(m["メッセージID"], m["本文（テキスト）"], m["ボタン"])}</div>`;
   h += msgEdits(m);
