@@ -145,11 +145,13 @@ def build_step(step, W, kit, ctx):
         if any(os.path.exists(f"{C}/{n}") for n in ["chiebukuro.tsv", "check_posts.tsv", "aio_points.tsv"]) and day:
             cmds.append(("ext_cols.py（P7 知恵袋・AIOの要点）", PY + [kit_script(kit, "persona_cep/ext_cols.py"), out, C, day]))
         cmds.append(("handoff.py（P8）", PY + [kit_script(kit, "persona_cep/handoff.py"), out, db, f"lm-persona-cep@{ver}"]))
-        if ctx.get("cep_reach"):
+        kit_reach = os.path.join(kit, "persona_cep", "cep_reach.py")
+        reach = ctx.get("cep_reach") or (kit_reach if os.path.exists(kit_reach) else None)
+        if reach and os.path.exists(f"{C}/brands.tsv"):
             br = f"{C}/brands.tsv"
-            cmds.append(("cep_reach.py（到達率）", PY + [ctx["cep_reach"], db, out, br, out]))
+            cmds.append(("cep_reach.py（到達率）", PY + [reach, db, out, br, out]))
         else:
-            cmds.append(("「CEPの到達率」を案件の既存のペルソナCEPから写す（cep_reach.py は lp-captures にあり kit にない）",
+            cmds.append(("「CEPの到達率」を案件の既存のペルソナCEPから写す（cep_reach.py も brands.tsv もない）",
                          lambda: copy_reach_sheet(ctx["case"], out)))
         cmds.append(("brief.py（共通ブリーフ）", PY + [brief, out, db, C, f"{W}/p2/共通ブリーフ_{N}_{D}.xlsx", f"lm-common-brief@{ver}"]))
         return cmds
@@ -525,7 +527,7 @@ def main():
     ap.add_argument("--from", dest="frm", default="P1"); ap.add_argument("--to", default=STEPS[-1])
     ap.add_argument("--out", default=None); ap.add_argument("--date", default="20991231")
     ap.add_argument("--keep", default=None, help="作業フォルダをこの場所に作って残す（既定は一時フォルダで、終わったら消す）")
-    ap.add_argument("--cep-reach", default=None, help="lp-captures の tools/cep_reach.py（なければ「CEPの到達率」を案件から写す）")
+    ap.add_argument("--cep-reach", default=None, help="cep_reach.py の場所（既定は kit の persona_cep/cep_reach.py。どちらもなければ「CEPの到達率」を案件から写す）")
     ap.add_argument("--line-sel", default=None, help="LINE・後段の選択TSV（既定は ch/line/conf/選択_*.tsv の最新）")
     ap.add_argument("--cells", type=int, default=5, help="違いの例を出す件数（ファイルごと）")
     ap.add_argument("--timeout", type=int, default=1800, help="命令1つの上限（秒）")
@@ -631,7 +633,7 @@ def report(case, a, side, ctx, results, total):
          f"- 旧の kit：{side['old']['kit']}（{side['old']['ver']}）",
          f"- 新の kit：{side['new']['kit']}（{side['new']['ver']}）",
          f"- 工程：{results[0]['step']} → {results[-1]['step']}　LMKIT_DATE={a.date}　PYTHONHASHSEED=0",
-         f"- P7 の取得日：{ctx['aio_day'] or '（不明）'}　「CEPの到達率」：{'cep_reach.py で作る' if ctx['cep_reach'] else '案件の既存のペルソナCEPから写す（旧・新で同じ）'}",
+         f"- P7 の取得日：{ctx['aio_day'] or '（不明）'}　「CEPの到達率」：{'指定の cep_reach.py で作る' if ctx['cep_reach'] else 'kit の persona_cep/cep_reach.py で作る（その kit になければ案件の既存のペルソナCEPから写す）'}",
          f"- 全体の時間：{total:.1f} 秒", "",
          "| 工程 | 旧（秒） | 新（秒） | 結果 | 出力 |", "|---|---|---|---|---|"]
     for r in results:

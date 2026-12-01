@@ -2,7 +2,7 @@
 版はVERSIONのとおり。スキル本文の「スクリプトの取り出し」に従って作業フォルダに展開して使う。
 - kw_db/kwdb.py seeds／fetch／s2／s3／flags／build（基本DB。設定の雛形は kw_db/conf_template、①-aの既定は kw_db/purpose.tsv）
 - persona_cep/run_all.sh 基本DB 出力 設定フォルダ（P2〜P6。設定フォルダの group_edit.tsv＝確認①の判断があれば p2.py が当てる）
-- persona_cep/aio_raw.py・ext_cols.py（P7）、handoff.py（P8）
+- persona_cep/aio_raw.py・ext_cols.py（P7）、handoff.py（P8）、cep_reach.py（CEPの到達率。2026.12.01g に lp-captures の tools/ から移した）
 - common_brief/brief.py（共通ブリーフ）
 - write_sheets.py（記入用シート：cep / persona / posts / brief）
 - common.py（基本DBを1回だけ読み、中間ファイルから読む）
@@ -18,7 +18,13 @@
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.01f の版（正本）
+## 2026.12.01g の版（正本）
+方針監査 改訂2 波1の補足（ユーザー判断：cep_reach.py を kit に移す）。
+- persona_cep/cep_reach.py：lp-captures の tools/cep_reach.py をそのまま写した（使い方の行だけ kit の場所に直した）。「CEPの到達率」シートを作る。使い方：`python3 -I lmkit/persona_cep/cep_reach.py <基本DB.xlsx> <ペルソナCEP.xlsx> <brands.tsv> <出力.xlsx>`
+- tools/regress.py：P2 で、--cep-reach がなければ kit の persona_cep/cep_reach.py を使う（その kit になく、案件の p2/conf/brands.tsv もなければ、今までどおり案件の既存のシートを写す）。
+- 確かめたこと：試行案件で regress.py（--old 2026.12.01f、--new この版、P2 だけ）。新は kit の cep_reach.py で作り、「CEPの到達率」シートは案件の既存のシート（旧＝写したもの）と一致。違いは定義シートの「CEPの到達率」の説明1行だけ。
+
+## 2026.12.01f の版
 方針監査 改訂2 波1（計画：プロジェクトの claude/方針監査_直しの計画.md の「改訂2の進め方」2〜4。共通の部品で、方針・監査の行には当たらない）。作業票 W1-A・W1-B・W1-C をまとめた。
 - W1-A 比べるスクリプト：lmkit/tools/regress.py と tools/README.md を足した。試行案件を2つの kit で P1〜LINE・遷移マップまで動かし（案件は写して使い、LMKIT_DATE・PYTHONHASHSEED を固定）、工程ごとの時間・出力・違い（xlsx はセルの値、json・tsv・md は中身、html は埋め込んだデータとそれ以外の行。場所・版・日付だけの違いは同じとみなす）を1本の md にする。まとめのときに、属性表（attrs/*.tsv）は片方だけにあっても違いに数えないようにした（中身の違いは数える）。
 - W1-B 規模の設定：lmkit/scale.py（get・report・preset）と既定値の表 lmkit/scale/R1〜R5.tsv・README.md を足した。案件の scale.tsv（プリセット 速い／標準／詳細＋上書き）。標準は今の値。各工程へのつなぎ込みは波2・3（どの工程もまだ読まない）。
