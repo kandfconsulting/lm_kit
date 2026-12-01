@@ -90,7 +90,7 @@ def omain(oid):   # 主軸の条件（優先寄りで自社○）：属性表 op
     cs = CL[CL['施策機会ID'] == oid]
     return [r['条件ID'] for _, r in cs.iterrows() if ckub(r['条件ID'], r)[0] == '優先寄り' and s(r['自社']) == '○']
 CLK = {(r['施策機会ID'], r['条件ID']): ckub(r['条件ID'], r) for _, r in CL.iterrows()}
-V2 = any(k[0] != '不明' for k in CLK.values()) or any(OA.get(o, {}).get('主軸の条件') for o in OA) or any(v.get('層') == 'タイプ' for v in SA.values())
+V2 = any(k[0] != '不明' for k in CLK.values()) or attrs.v2_active(AT)   # 下限未満のセグメント・タイプだけなら版2にしない
 def must_x(oid):   # 必須で自社×の条件
     return [r['条件ID'] for _, r in CL[CL['施策機会ID'] == oid].iterrows() if CLK[(oid, r['条件ID'])][0] == '必須寄り' and s(r['自社']) == '×']
 def otype(oid):   # 施策機会のタイプ＝主軸の条件の対象のタイプ

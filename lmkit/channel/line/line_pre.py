@@ -88,7 +88,7 @@ def build(argv):
     # 版2：区分・セグメント・タイプ（属性表）
     CA = A.get('cond', {}) if A else {}; SA = A.get('seg', {}) if A else {}; OA = A.get('opp', {}) if A else {}
     SEGS = [dict(ID=k, **v) for k, v in SA.items() if v.get('層') == 'セグメント']; TYPS = [dict(ID=k, **v) for k, v in SA.items() if v.get('層') == 'タイプ']
-    V2 = any(v.get('区分', '不明') not in ('', '不明') for v in CA.values()) or any(g['ID'] != 'SEG00' for g in SEGS) or bool(TYPS) or any(v.get('主軸の条件') for v in OA.values())
+    V2 = attrs.v2_active(A)   # 区分がわかる条件・下限未満でないセグメント（SEG00以外）とタイプ・主軸の条件のどれか。下限未満だけなら版2にしない
     KUB = {k: (v.get('区分') or '不明') for k, v in CA.items()}
     kub = lambda cid: KUB.get(str(cid), '不明')
     CE = pd.concat([pd.read_excel(PCEP, sheet_name='CEP').fillna(''),

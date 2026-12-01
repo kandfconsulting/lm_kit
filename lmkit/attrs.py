@@ -240,6 +240,22 @@ def overlay(df, A, table, key_col, cols):
     return n
 
 
+def v2_active(A):
+    """版2の働きを入れるか（2026-12-01 波4のあとユーザー判断）。次のどれかがあるときだけ True：
+    区分がわかる条件（cond の区分が不明以外）／下限未満でない SEG00 以外の購買セグメント／下限未満でない選び方のタイプ／主軸の条件（opp）。
+    下限未満のセグメント・タイプだけなら、施策の側で使うかを選ぶ印なので版2にしない。"""
+    if not A:
+        return False
+    if any((r.get("区分") or "不明") != "不明" for r in A.get("cond", {}).values()):
+        return True
+    for k, r in A.get("seg", {}).items():
+        if r.get("下限未満") == "○":
+            continue
+        if r.get("層") == "タイプ" or (r.get("層") == "セグメント" and k != "SEG00"):
+            return True
+    return any(r.get("主軸の条件") for r in A.get("opp", {}).values())
+
+
 def case_of(*paths):
     """案件フォルダ：pN/（p1〜p9）か ch/ の下のファイルなら、その1つ上。わからなければ None。"""
     for p in paths:

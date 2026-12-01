@@ -50,6 +50,30 @@ HASK = '区分の元' in K.columns or 'セグメント' in K.columns   # 版2の
 for c in ['区分の元', 'セグメント']:
     if c not in K: K[c] = ''
 CRIT = AT.get('crit', {}) if AT else {}; SEGS = AT.get('seg', {}) if AT else {}
+# 区分の元の自動の案（2026-12-01 ユーザー判断）：crit の条件の言葉（①-b のタグ）の判定語（基本DB の KW分類表）が条件の文に含まれれば、その区分ID。
+#   人が書いた区分の元が優先。「－」は付けない。候補が2つ以上なら付けずに警告（U2 で確かめる）。案を付けたら比較・条件に区分の列を出す
+K['区分の元の付け方'] = ['手書き' if x and x not in ('－', '-') else ('付けない' if x in ('－', '-') else '') for x in K['区分の元']]
+K.loc[K['区分の元'].isin(['－', '-']), '区分の元'] = ''
+AUTO = []
+if CRIT:
+    import glob, unicodedata
+    nz = lambda x: re.sub(r'\s+', '', unicodedata.normalize('NFKC', str(x)).lower())
+    dbs = sorted(glob.glob(os.path.join(CASE, 'p1', '基本データベース_*.xlsx'))) if CASE else []
+    TT = {}
+    if dbs:
+        kb_ = pd.read_excel(dbs[-1], sheet_name='KW分類表').fillna('')
+        for _, r in kb_.iterrows():
+            nm = ('絞り込み：' if r['区分'] == '絞り込み表現' else '') + str(r['タグ'])
+            TT[nm] = [nz(t) for t in re.split('[／/]', str(r['判定語'])) if len(nz(t)) >= 2] + [nz(x) for x in re.split('[・（）()]', str(r['タグ'])) if len(nz(x)) >= 2]
+    else: warns.append('区分の元の自動の案：基本DB（p1/基本データベース_*.xlsx）が見つからないので、条件の言葉だけで当てた')
+    for i, k in K.iterrows():
+        if k['区分の元'] or k['区分の元の付け方'] == '付けない': continue
+        want = k['セグメント'] or SEG0
+        cand = [cid for cid, c in CRIT.items() if c.get('theme_id') == k['テーマID'] and (c.get('セグメント') or SEG0) == want
+                and any(t and t in nz(k['条件']) for t in TT.get(c.get('条件の言葉', ''), [nz(c.get('条件の言葉', ''))]))]
+        if len(cand) == 1: K.at[i, '区分の元'] = cand[0]; K.at[i, '区分の元の付け方'] = '自動'; AUTO.append((k['条件ID'], cand[0]))
+        elif len(cand) > 1: warns.append(f"{k['条件ID']}：区分の元の候補が2つ以上（{'・'.join(sorted(cand))}）。conditions.tsv の区分の元に書く（付けないなら「－」）")
+    if AUTO: HASK = True
 for _, k in K.iterrows():
     if k['区分の元']:
         if not CRIT: errs.append(f"{k['条件ID']}：区分の元 {k['区分の元']} を引く属性表 crit_p2 がない（プロセス2を版2で作り直す）")
@@ -206,7 +230,7 @@ for cid, k in kmap.items():
     for p in rivals: row[brand_p[p]] = pb[p]
     row.update(比較の区分=cls, 差がつく相手='・'.join(below) if o != '不明' else '', 上回る相手='・'.join(above), 不明の相手='・'.join(brand_p[p] for p in rivals if pb[p] == '不明'), 自社LPの扱い=lpbest, 受けているLP=lpok, LP対応=lpfit)
     if HASK:   # 版2：区分（必須寄り／優先寄り／不明）・確度・区分の元・セグメント
-        kb_, kc_, ks_ = kubun(k); row.update(区分=kb_, 区分の確度=kc_, 区分の元=k.get('区分の元', ''), セグメント=ks_)
+        kb_, kc_, ks_ = kubun(k); row.update(区分=kb_, 区分の確度=kc_, 区分の元=k.get('区分の元', ''), セグメント=ks_, 区分の元の付け方=k.get('区分の元の付け方', ''))
     comp.append(row)
 CP = pd.DataFrame(comp)
 
@@ -307,7 +331,8 @@ chk = pd.DataFrame([
  ('共通の条件', f"{'・'.join(common) or 'なし'}（比較検討{int(CMP_MIN)}%以上）に価格・実績・オファーを自動で追加", 'OK'),
  ('判定の根拠', '○△×の提供単位の判定はすべて商品DBの特徴を根拠に持つ。値がない項目は不明', 'OK'),
  ('訴求ポイント', f"{0 if AX is None else len(AX)}本" + ('' if AX is None else '（型：' + '・'.join(f'{k} {v}' for k, v in AX['訴求の型'].value_counts().items()) + '）'), 'OK' if AX is not None else '未記入'),
-] + scrow + [('警告', w, '要確認') for w in warns], columns=['検査', '結果', '判定'])
+] + scrow + ([('区分の元の自動の案', f"{len(AUTO)}件：" + '・'.join(f'{a}→{b}' for a, b in AUTO) + '（U2 で確かめる。違えば conditions.tsv に書く、付けないなら「－」）', '要確認')] if AUTO else [])
+  + [('警告', w, '要確認') for w in warns], columns=['検査', '結果', '判定'])
 defs = pd.DataFrame([
  ('テーマ', '共通ブリーフのID（CEP＝C、選び方・手段＝S）'),
  ('条件', 'そのテーマで求められること。種類「商品」＝商品の特徴で応える（比較項目に対応）／「情報」＝LPなどで伝える情報で応える。根拠はブリーフの項目番号'),
@@ -350,7 +375,7 @@ if AX is not None: sheet('訴求', AX, [7, 12, 9, 5, 14, 44, 18, 20, 12, 24, 14,
 sheet('テーマ一覧', TL, [7, 12, 9, 6, 8, 7, 6, 6, 8, 6, 10, 24, 24, 60])
 sheet('比較', CP, [7, 12, 9, 40, 6, 6, 8] + [12] * len(rivals) + [14, 16, 16, 12, 10, 12, 18])
 sheet('判定', JD, [7, 9, 36, 6, 6, 8, 7, 7, 6, 18, 6, 18, 40, 36])
-sheet('条件', K if HASK else K.drop(columns=['区分の元', 'セグメント']), [7, 9, 44, 6, 6, 10])
+sheet('条件', K if HASK else K.drop(columns=['区分の元', 'セグメント', '区分の元の付け方']), [7, 9, 44, 6, 6, 10])
 sheet('価格の参考', PR, [8, 20, 6, 14, 9, 12, 26, 30])
 sheet('検査', chk, [16, 90, 8]); sheet('定義', defs, [14, 110])
 wb.save(outf)

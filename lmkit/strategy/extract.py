@@ -56,9 +56,7 @@ def v2_of(A):
     """版2の属性（区分・セグメント・タイプ）が属性表にあるか。schema にまだ列がなくても、ファイルにあれば読む（attrs.load が止めない範囲）。"""
     if not A:
         return False
-    if A.get("crit") or A.get("seg"):
-        return True
-    return any(c in rec for t, cols in V2.items() for rec in A.get(t, {}).values() for c in cols)
+    return attrs.v2_active(A)   # 区分がわかる条件・下限未満でないセグメント（SEG00以外）とタイプ・主軸の条件のどれか（attrs.py）
 
 
 def v2_get(A, table, rid, col):
