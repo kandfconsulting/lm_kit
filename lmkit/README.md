@@ -1,7 +1,7 @@
 # lmkit（lm-search-kw-database・lm-persona-cep・lm-common-brief・lm-product-db・lm-usp-match の実行スクリプト）
 版はVERSIONのとおり。スキル本文の「スクリプトの取り出し」に従って作業フォルダに展開して使う。
 - kw_db/kwdb.py seeds／fetch／s2／s3／flags／build（基本DB。設定の雛形は kw_db/conf_template、①-aの既定は kw_db/purpose.tsv）
-- persona_cep/run_all.sh 基本DB 出力 設定フォルダ（P2〜P6）
+- persona_cep/run_all.sh 基本DB 出力 設定フォルダ（P2〜P6。設定フォルダの group_edit.tsv＝確認①の判断があれば p2.py が当てる）
 - persona_cep/aio_raw.py・ext_cols.py（P7）、handoff.py（P8）
 - common_brief/brief.py（共通ブリーフ）
 - write_sheets.py（記入用シート：cep / persona / posts / brief）
@@ -18,7 +18,14 @@
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.01 の版（正本）
+## 2026.12.01b の版（正本）
+方針監査 版1・プロセス2（計画：プロジェクトの claude/方針監査_直しの計画.md の版1、監査：claude/方針監査.md のプロセス2・方針9の行「確認①のグループの『まとめる・分ける・除く』は設定のTSVに入らず、判断と理由が残らない」）。
+- p2.py：確認①の判断を設定フォルダの group_edit.tsv（GID、グループ、操作、相手、理由）から読む。小グループを寄せた後に当て、GIDは編集前の番号を残す（まとめたGIDは消え、分けた分は「元のGID-2」以降）。分けるは「② ジャーニー」「①-a 目的」で分け直すか、移すKWを書く。除いた語は経路では⑤と同じく飛ばす。理由が空・GIDがない・グループ名が今の集計と違う（基本DBが変わった）・まとめ先が消える、などは止める。出力に「グループの編集」シート、集計_グループとグループ_KW対応に「人の編集」列、定義に「人の編集（確認①）」の行（いずれも編集があるときだけ）。
+- run_all.sh：p2.py に "$C/group_edit.tsv" を渡す（ファイルがなければ今までどおり）。
+- 手順 persona_cep/docs/P1-P3.md の確認①に、group_edit.tsv の書き方と例を書いた。
+- 確かめたこと：試行案件（施策まで通っている案件）の基本DBと設定で、2026.12.01 と新版の run_all.sh を比べ、group_edit.tsv がないとき全シート一致。まとめる・除く・分ける（列で／KWで）の4件を入れて、GID・語数・検索数・経路セット・CEPの根拠グループが意図どおり動くこと、handoff.py・brief.py が新しいGID（G002-2 など）で止まらないこと、理由が空・名前違い・まとめ先が除く対象のときに止まることを確かめた。
+
+## 2026.12.01 の版
 方針監査 版0（不具合）。方針と別の不具合だけを直した（計画：プロジェクトの claude/方針監査_直しの計画.md、監査：claude/方針監査_施策.md・_LINE後段.md・_LINE遷移マップ.md の方針9の行）。
 - 検索広告・後段（sem_post.py）：検査「最終ページURL」が行のキー 'Ad Group' を読んでいた（行は 'Ad group'）。URLが空の広告グループがあると KeyError で止まっていた。'Ad group' に直した。
 - LINE・前段（line_pre.py）：検査「段階3〜5の状態」は状態が必ず入るため常にOKだった。「段階3〜5がすべて材料なしの照合済みテーマ」を数える検査に替えた（あれば 注意）。
