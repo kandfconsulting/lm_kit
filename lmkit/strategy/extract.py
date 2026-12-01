@@ -7,6 +7,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from layers import latest, new_name, CH
 
+WEAK = "商品課題（弱み）"
 COND_COLS = ["テーマID", "テーマ名", "条件ID", "条件", "種類", "自社", "比較の区分", "LP対応", "分類", "差別化の余地"]
 
 
@@ -22,10 +23,12 @@ def read_cond(f3):
         raise SystemExit("照合の「基本フローの分類」に表が2つない")
     top = pd.read_excel(f3, "基本フローの分類", header=heads[0], nrows=heads[1] - heads[0] - 1).dropna(subset=["テーマID"])
     top = top[top["テーマID"].astype(str).str.match(r"^[A-Z]\d+$")]
-    cond = pd.read_excel(f3, "基本フローの分類", header=heads[1]).dropna(subset=["条件ID"])
-    cond = cond.iloc[:, :len(COND_COLS)]   # 後ろに足された列（商品課題（弱み）など）は読まない
+    full = pd.read_excel(f3, "基本フローの分類", header=heads[1]).dropna(subset=["条件ID"])
+    cond = full.iloc[:, :len(COND_COLS)].copy()   # 後ろに足された列は名前で読む（下の印だけ）
     cond.columns = COND_COLS[:len(cond.columns)]
-    return top, cond
+    # 商品課題（弱み）の印（usp_match/flow4.py 2026.12.01c 以降）。列がなければ空（前の版と同じ）
+    cond["弱み"] = full[WEAK].astype(str).str.strip().eq("○").values if WEAK in full.columns else False
+    return top, cond, WEAK in full.columns
 
 
 def main():
@@ -42,7 +45,7 @@ def main():
     idx = pd.read_excel(f2, "CEPの伸び_グラフ")
     reach = pd.read_excel(f2, "CEPの到達率")
     pers = pd.read_excel(f2, "ペルソナ一覧")
-    top, cond = read_cond(f3)
+    top, cond, has_weak = read_cond(f3)
     tl = pd.read_excel(f3, "テーマ一覧")
 
     size = {}
@@ -67,7 +70,8 @@ def main():
         else:
             row["counts"] = None
         k = cond[cond["テーマID"] == t]
-        row["conditions"] = [dict(id=r["条件ID"], text=r["条件"], kind=r["種類"], compare=r["比較の区分"], cls=r["分類"])
+        row["conditions"] = [dict(id=r["条件ID"], text=r["条件"], kind=r["種類"], compare=r["比較の区分"], cls=r["分類"],
+                                  **({"weak": bool(r["弱み"])} if has_weak else {}))
                              for _, r in k.iterrows()]
         r = rc.get(t)
         row["paths"] = int(r["経路本数（テーマを通る）"]) if r is not None else None

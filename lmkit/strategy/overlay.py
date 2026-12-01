@@ -4,6 +4,9 @@ assign.py と sheet.py が使う。単体で動かすと重ねた結果の要約
 - ルールは kit の rules.tsv を、add/rule の行（項目が同じもの）で上書きする。
 - 武器は照合の条件のうち差別化の候補・同質・共通の空白（商品課題を除く）を、strategy/conf/weapons.tsv でまとめる。共通の空白・実績は rules.tsv の名前で自動にまとめる。
 - 補足・表現の注意の強さは strategy/conf/theme_text.tsv（Claudeが書く）。強さは空なら rules.tsv の語で決める。
+- weapons.tsv の「消費者の言葉」（代表KW・ブリーフ06/07の項目）が空の武器は警告（方針2）。weapons.tsv・theme_text.tsv の
+  「状態」は 案／確定。空・列なしは案として扱い、シートに「案」の印を出す（方針9）。
+- 商品企画に渡す条件：分類が商品課題の条件と、商品課題（弱み）の印の条件（方針6）。sheet.py がファイルに出す。
 - add の行は、対象のテーマ・施策機会・条件に印（add_id）を付ける。price の行が要確認の価格条件を対象にしていれば、その条件は確認済みとして扱う。
 - 区分・戦略は ④ strategies_*.tsv（最新）があればそれを使い、推奨区分はルールの結果。なければ推奨区分だけ。"""
 import sys, os, math, re
@@ -11,6 +14,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from layers import latest, read_tsv, rules, rv, merged_add, conf, load_json, split, STAGE
 
 KEEP = {"差別化の候補", "同質", "共通の空白"}
+STATES = ("案", "確定")
+
+
+def state_of(r, where, warn):
+    """Claudeが書く行の状態（案／確定）。空・列なしは案。それ以外の値は警告して案。"""
+    v = (r.get("状態") or "").strip()
+    if v and v not in STATES:
+        warn.append(f"{where}：状態「{v}」は 案／確定 のどちらか（案として扱った）")
+        return "案"
+    return v or "案"
 
 
 def weapon_of(c, W, R):
@@ -40,6 +53,13 @@ def build(case):
     warn = A["warnings"] + warn
     C = conf(case)
     W = C["weapons"]
+    winfo = {}
+    for w in W:
+        winfo[w["武器"]] = dict(words=(w.get("消費者の言葉") or "").strip(), state=state_of(w, f"weapons.tsv の「{w['武器']}」", warn),
+                               note=w.get("説明", ""))
+    nowords = [w["武器"] for w in W if not winfo[w["武器"]]["words"]]
+    if nowords:
+        warn.append("weapons.tsv の「消費者の言葉」（代表KW・ブリーフ06/07の項目）が空の武器：" + "・".join(nowords))
     strong_re = re.compile("|".join(map(re.escape, split(rv(R, "強い表現の注意の語"))))) if rv(R, "強い表現の注意の語") else None
 
     # add の印：対象ID → 行
@@ -97,7 +117,9 @@ def build(case):
         tt = C["theme"].get(t["id"], {})
         sv = tt.get("表現の注意が強い", "")
         x["strong"] = (sv == "はい") if sv in ("はい", "いいえ") else bool(strong_re and x["caution"] and strong_re.search(x["caution"]))
+        x["strong_set"] = sv in ("はい", "いいえ")
         x["note"] = tt.get("補足", "")
+        x["note_state"] = state_of(tt, f"theme_text.tsv の {t['id']}", warn) if tt else ""
         for o in ops:
             x["opps"].append(dict(id=o["id"], type=o["type"], size=o["size"], apt=o["apt"], fit=o["fit"],
                                   adds=[r["add_id"] for r in by_target.get(o["id"], [])]))
@@ -106,6 +128,20 @@ def build(case):
         themes.append(x)
     if unmapped:
         warn.append("武器が weapons.tsv にない条件（条件の文をそのまま武器名にした）：" + "・".join(sorted(unmapped)))
+
+    # 商品企画に渡す条件（方針6）：分類が商品課題の条件と、商品課題（弱み）の印の条件
+    product = []
+    for t in B["themes"]:
+        o5 = [o["id"] for o in t["opps"] if o["type"] == "O5"]
+        for c in t["conditions"]:
+            why = []
+            if c["cls"] == "商品課題":
+                why.append("今の商品では応えられない（基本フローの分類＝商品課題）")
+            if c.get("weak"):
+                why.append(f"競合が自社より上（比較の区分＝弱み・種類＝{c['kind']}）。訴求・後押しでは解決しない")
+            if why:
+                product.append(dict(theme=t["id"], tname=t["name"], cond=c["id"], text=c["text"], kind=c["kind"],
+                                    compare=c["compare"], cls=c["cls"], weak="○" if c.get("weak") else "", o5="・".join(o5), why="／".join(why)))
 
     # ④ 判断
     st_p = latest(case, "strategy/strategies_*.tsv")
@@ -120,6 +156,9 @@ def build(case):
                 x["cls"], x["st"] = x["rec"], ""
                 continue
             x["cls"], x["st"] = r["区分"], (r["戦略番号"] if r["区分"] == "重点" else "")
+            x["reason"] = r.get("理由", "")
+            if (r.get("推奨から変更") == "はい" or r["区分"] != x["rec"]) and not x["reason"]:
+                warn.append(f"{os.path.basename(st_p)} の {x['id']}：推奨から変えた行の「理由」が空")
             if r.get("推奨区分") and r["推奨区分"] != x["rec"]:
                 warn.append(f"{x['id']}：TSVの推奨区分「{r['推奨区分']}」と今のルールの結果「{x['rec']}」が違う")
         seen = {}
@@ -141,10 +180,11 @@ def build(case):
     for r in A["rows"]:
         if r["kind"] == "wording":
             say.append(dict(add_id=r["add_id"], no=r["values"].get("戦略番号", ""), weapon=r["values"].get("武器", ""),
-                            targets=r["targets"], text=r["values"].get("言い方", "")))
+                            targets=r["targets"], text=r["values"].get("言い方", ""), words=r["values"].get("消費者の言葉", "")))
 
     return dict(base=os.path.basename(base_p), strategies_file=os.path.basename(st_p) if st_p else None, decided=decided,
-                src=B["sources"], all_cagr=B["all_cagr"], themes=themes, strategies=strategies, weapons=worder,
+                src=B["sources"], all_cagr=B["all_cagr"], themes=themes, strategies=strategies, weapons=worder, winfo=winfo,
+                product=product, weak_known=any("weak" in c for t in B["themes"] for c in t["conditions"]),
                 rules={k: v for k, v in R.items()}, rule_note=dict(top_n=top_n, matched=len(matched), grow=grow_word),
                 add=A, say=say, page=C["page"], warnings=warn)
 

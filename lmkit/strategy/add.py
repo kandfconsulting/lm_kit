@@ -8,6 +8,10 @@ import sys, os, re, csv, glob, json
 COMMON = ["add_id", "対象", "効く先", "出典", "日付", "追加した人", "状態"]
 EFFECTS = {"区分", "武器", "段階", "割当"}
 CHANNELS = {"SEM", "SEO", "AIO", "SNS・Display", "LP・LPO", "商品企画", "LINE"}
+# 台帳に「推奨の列」の列がないときの既定（空なら警告するが、行は読む）
+RECOMMENDED = {"wording": ["消費者の言葉"]}
+# 効く先に入れない組み合わせ（方針6：オファーは弱みのあるテーマの武器にしない）
+NOT_EFFECT = {"offer": {"武器": "オファーは武器にしない（方針6。段階・割当に限る）"}}
 FNAME = re.compile(r"^([a-z][a-z0-9-]*)_(\d{8})([b-z]?)\.tsv$")
 
 
@@ -51,7 +55,9 @@ def load(case):
     if not os.path.exists(tp):
         return {}, [], [f"台帳がない：{tp}"] if os.path.isdir(d) else []
     types = {}
-    for r in read_tsv(tp):
+    trows = read_tsv(tp)
+    has_rec = bool(trows) and "推奨の列" in trows[0]
+    for r in trows:
         k = (r.get("種類") or "").strip()
         if not k:
             continue
@@ -61,8 +67,12 @@ def load(case):
         ch, bad = split_channels(r.get("使う施策"))
         if bad:
             warn.append(f"台帳 {k}：使う施策に使えない語 {bad}")
+        for e, why in NOT_EFFECT.get(k, {}).items():
+            if e in eff:
+                warn.append(f"台帳 {k}：効く先に「{e}」がある。{why}")
         types[k] = dict(name=r.get("名前", ""), effects=sorted(eff & EFFECTS), channels=ch,
-                        required=split(r.get("必須の列")), note=r.get("説明", ""))
+                        required=split(r.get("必須の列")), note=r.get("説明", ""),
+                        recommended=split(r.get("推奨の列")) if has_rec else RECOMMENDED.get(k, []))
     ids = known_ids(case)
     for p in sorted(glob.glob(f"{d}/*.tsv")):
         fn = os.path.basename(p)
@@ -90,7 +100,11 @@ def load(case):
             st = (r.get("状態") or "").strip()
             if st not in ("有効", "取消"):
                 warn.append(f"{where}（{r['add_id']}）：状態は 有効／取消。読まない"); continue
+            blank = [c for c in t["recommended"] if not (r.get(c) or "").strip()]
             eff = set(split(r.get("効く先")))
+            for e, why in NOT_EFFECT.get(kind, {}).items():
+                if e in eff:
+                    warn.append(f"{where}（{r['add_id']}）：効く先に「{e}」がある。{why}")
             if eff - set(t["effects"]):
                 warn.append(f"{where}（{r['add_id']}）：効く先 {sorted(eff - set(t['effects']))} は台帳の {kind} にない")
             tgt = split(r.get("対象"))
@@ -100,7 +114,12 @@ def load(case):
                     warn.append(f"{where}（{r['add_id']}）：対象のIDが①にも X にもない {bad}。読まない"); continue
             rows.append(dict(kind=kind, file=fn, order=(date, suf, r.get("日付", ""), i), add_id=r["add_id"].strip(),
                              targets=tgt, effects=sorted(eff), state=st,
-                             values={k: v for k, v in r.items() if k not in COMMON}, meta={k: r.get(k, "") for k in COMMON}))
+                             values={k: v for k, v in r.items() if k not in COMMON}, meta={k: r.get(k, "") for k in COMMON},
+                             blank=blank, where=where))
+    live, _ = latest(rows)   # 推奨の列の空欄は、使われる行（add_id ごとの最新で有効）だけ警告する
+    for r in sorted(live, key=lambda r: r["order"]):
+        if r["blank"]:
+            warn.append(f"{r['where']}（{r['add_id']}）：推奨の列が空 {r['blank']}（行は読む）")
     return types, rows, warn
 
 

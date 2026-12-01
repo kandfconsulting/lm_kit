@@ -14,11 +14,28 @@
 - channel/line/line_map.py（工程07 LINE・遷移マップ）：check／build（後段の設計シート LINE後段.xlsx から遷移マップ HTML。テンプレートは map_template.html。--prev で前の版からの変更を表示。ページで文を直して、直したExcelと「直した行」CSVを書き出せる）／apply（「直した行」を conf に入れる。LINE・後段 の会話で使う）。入力は後段の xlsx だけで、後段とは別の会話で動かす。手順は channel/line/docs/遷移マップ.md。仕様は docs/07_line_遷移マップ_仕様.md
 - channel/line/line_pre.py（工程07 LINE・前段）：build（LINE前段.xlsx と遷移図のデータ .json）／page（遷移図 HTML。テンプレートは page_template.html）／check（遷移図で書き出した選択TSVの検査）。設定の雛形は channel/line/conf_template（line_rules.tsv・line_text.tsv・lp_pages.tsv）。仕様は docs/07_line_前段_仕様.md
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
-- strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
+- strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html。商品企画に渡す条件の 商品企画_*.tsv も出す）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.01d の版（正本）
+## 2026.12.01e の版（正本）
+方針監査 版1・戦略判断（計画：プロジェクトの claude/方針監査_直しの計画.md の版1、監査：claude/方針監査.md の戦略判断）。
+- 方針2の行（「武器の名前と説明は weapons.tsv にClaudeが書き、言い方は add/wording に人が書く。どちらも検索語・ブリーフの語に結び付ける列がなく、事業者側の言い回しが施策（07）にそのまま届く」）：
+  - weapons.tsv に「消費者の言葉」列（代表KW・ブリーフ06/07の項目、「／」区切り）。空の武器は overlay.py が警告し、シートの別の軸（武器）の行に言葉（空なら「未記入」）を出す。
+  - add/wording に「消費者の言葉」列。台帳 types.tsv に任意の列「推奨の列」を足し（空の行は読むが警告）、台帳にこの列がなければ kit の既定（wording＝消費者の言葉）を使う。警告は使われる行（add_id ごとの最新で有効）だけ。シートの言い方の行にも言葉を出す。
+- 方針6の小さな補足（「雛形の台帳でオファーの 効く先 に『武器』がある。商品課題のテーマを商品企画に渡すファイル（テーマ・条件・理由）を sheet.py と同時に出す」）：
+  - 雛形 conf_template/add/types.tsv の offer の 効く先 を「段階・割当」にし、offer_20260110.tsv の例の 効く先 から武器を外した。add.py は台帳・行の offer の 効く先 に「武器」があれば警告する（読みは変えない）。
+  - extract.py：照合の「基本フローの分類」の下の表に「商品課題（弱み）」列（usp_match 2026.12.01c 以降）があれば、条件に weak を持たせる（列がなければ page_data は前の版とバイト一致）。
+  - sheet.py：分類が商品課題の条件と「商品課題（弱み）」の印の条件を、strategy/商品企画_<案件名>_YYYYMMDD.tsv（theme_id・テーマ・テーマの区分・条件ID・条件・種類・比較の区分・基本フローの分類・商品課題（弱み）・施策機会（O5）・理由）に出す（該当がなければ出さない）。シートに「商品企画に渡す条件」の表。印の列がない照合では警告を出し、商品課題の条件だけを出す。
+- 方針9の行（「strategies_*.tsv に理由の列がなく、推奨から変えた行の理由を書いたかを検査しない。weapons.tsv・theme_text.tsv に案・確定の区別がない」）：
+  - strategies_*.tsv に「理由」列（推奨から変更 と 状態 の間）。推奨から変更＝はい、または区分が今の推奨と違う行で理由が空なら警告。シートのTSVの書き出しも同じ列（決めた案のままの行は理由を引き継ぎ、ページで変えた行は空）。
+  - weapons.tsv・theme_text.tsv に「状態（案／確定）」列。空・列なしは案として扱い、シートに「案」の印（テーマの補足・theme_text で決めた表現の注意の強さ、別の軸の武器の行）。それ以外の値は警告して案。
+- 割当（strategy_channel_*.tsv）の列とルールは変えていない（下流の sem_pre.py・line_pre.py への受け渡しは同じ）。
+- 雛形：conf_template/conf/weapons.tsv・theme_text.tsv、conf_template/add/types.tsv（推奨の列）・wording_20260110.tsv（消費者の言葉）。仕様 docs/戦略判断_仕様.md の 2-2・2-4・4・4-2・4-3。
+- 既存案件：列が増えるだけで止まらない。weapons.tsv・wording に消費者の言葉を書くまで警告が出る。weapons.tsv・theme_text.tsv の行は状態を書くまで「案」の印が出る。オファーの台帳に武器があれば警告が出る。
+- 確かめたこと：試行案件（施策まで通っている案件）の写しで、2026.12.01d と新版の extract.py → assign.py → sheet.py を同じ入力で比べた。page_data と strategy_channel はバイト一致。シートのデータの違いは、テーマの note_state・reason・strong_set、言い方の words、winfo・product・product_file と警告6行（オファーの武器・wording の消費者の言葉3件・武器の消費者の言葉・弱みの列なし）だけ。商品企画の TSV は2件（S03_K1・S06_K1、分類が商品課題）。照合に flow4.py で印を付けた写しでは印8件（2026.12.01c と同じ）を抜き出し、商品企画の TSV は9件（商品課題2＋印8、重なり1）。weapons.tsv・theme_text.tsv に状態（確定・空・誤った値）と消費者の言葉、strategies に理由ありの変更1行・理由なしの変更1行、wording に言葉ありの行を入れて、警告・印・TSVの書き出しが意図どおり出た。ヘッドレスのブラウザ（Chrome）でスクリプトのエラー0・横はみ出しなし（1280px・390px）。
+
+## 2026.12.01d の版
 方針監査 版1・プロセス4（計画：プロジェクトの claude/方針監査_直しの計画.md の版1、監査：claude/方針監査.md のプロセス4・方針9の行「opp_text.tsv（現在・理想・阻害要因）に根拠の列がなく、検査も記入の有無しか見ない。手順5の確認（上位・未確定・未対応）の判断と、未照合の『見送り（理由を記録）』を書く場所がない」）。
 - opp_text.tsv に「根拠」列：3つの文（現在の状態・理想の状態・消費者側の阻害要因）の元にしたものを「／」で並べる。書けるのはブリーフの項目番号（ブリーフ05 など、共通ブリーフにある番号）と、生の声_根拠の質問ID（そのテーマの行）だけ。文を書いた行で空欄・ほかの書き方・別テーマの生の声は、検査「文の根拠」でNG。施策機会一覧に「文の根拠」列。sheet の記入用mdに、施策機会ごとのテーマの生の声（質問IDと判定）を出す。
 - p4/conf/decisions.tsv（任意。ID・判断・理由）：手順5の確認の判断を書く。IDは施策機会ID、または未対応ニーズの条件ID（商品課題・要確認）・テーマID（未照合）。判断は 進める・保留・見送り・事業者に確認・照合してから・事業側に返す のどれか。理由は必須。build が施策機会一覧と未対応ニーズに「人の判断」列（判断：理由）、「人の判断」シート、定義に1行を出す。ないID・判断の値の誤り・理由が空・同じIDが2行はNG。判断のない未確定・未対応ニーズは「注意」で列挙。ルールの判定・06での順位は変えない。ファイルがなければ列・シート・検査は出ない。

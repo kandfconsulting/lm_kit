@@ -128,6 +128,12 @@ pre{background:var(--tint);border-radius:10px;padding:14px;font-size:13px;overfl
 <div class="fnd" id="fnd"></div>
 </div></section>
 
+<section class="band"><div class="wrap">
+<h2>商品企画に渡す条件</h2>
+<p class="lead">今の商品では応えられない条件と、競合が実体（商品・価格・実績・オファー）で上回る条件（商品課題（弱み））です。訴求や後押しでは補わず、事業側に返します。<span id="pfile"></span></p>
+<div class="scroll"><table class="stack" id="pdt"></table></div>
+</div></section>
+
 <section class="band" style="background:var(--tint)"><div class="wrap">
 <h2>判断4：戦略×施策の割当（strategy_channel.tsv）</h2>
 <p class="lead">決めた戦略ごとに、施策機会と施策の役割を割り当てました。役割は工程06の初期適性から（◎＝主、○＝補助、△＝候補で07が読む）。施策ごとの工程（検索広告など）は自施策の行を読みます。</p>
@@ -236,13 +242,13 @@ function table(){
     const diff = (t.diff||[]).map(x => `<span class="tag w">${esc(x)}</span>`).join('') + (t.blank ? `<span class="tag">共通の空白${t.blank}</span>` : '');
     const changed = S.cls[t.id] !== R.cls[t.id] || S.st[t.id] !== R.st[t.id];
     const stSel = S.cls[t.id] === '重点' ? `<select id="st-${t.id}" data-t="${t.id}" class="sst" aria-label="${esc(t.name)}の戦略">${nos.map(n => `<option value="${n}" ${S.st[t.id]===n?'selected':''}>戦略${n}</option>`).join('')}</select>` : '<span class="small">－</span>';
-    return `<tr class="${changed?'chg':''}"><td data-l="テーマ"><b>${esc(t.name)}</b><div class="small">${esc(t.note || t.why)}</div></td>
+    return `<tr class="${changed?'chg':''}"><td data-l="テーマ"><b>${esc(t.name)}</b><div class="small">${esc(t.note || t.why)}${t.note && t.note_state==='案' ? '<span class="tag">案</span>' : ''}</div></td>
       <td class="n" data-l="月間検索数">${fmt(t.size)}</td>
       <td class="n" data-l="伸び">${esc(t.judge)}<div class="small">${(t.cagr*100).toFixed(1)}%/年</div></td>
       <td data-l="照合の条件">${bar}</td>
       <td class="dif" data-l="差別化・空白">${diff || '<span class="small">－</span>'}</td>
       <td class="n" data-l="競合だけに届く">${pct(t.comp)}</td>
-      <td class="cau" data-l="表現の注意">${t.strong ? '<span class="tag" style="color:var(--rose)">強い</span>' : (t.caution ? '<span class="tag">あり</span>' : '－')}<div class="small">${esc((t.caution||'').slice(0,34))}${(t.caution||'').length>34?'…':''}</div></td>
+      <td class="cau" data-l="表現の注意">${t.strong ? '<span class="tag" style="color:var(--rose)">強い</span>' : (t.caution ? '<span class="tag">あり</span>' : '－')}${t.strong_set && t.note_state==='案' ? '<span class="tag">案</span>' : ''}<div class="small">${esc((t.caution||'').slice(0,34))}${(t.caution||'').length>34?'…':''}</div></td>
       <td data-l="推奨"><span class="tag" style="border:1px solid ${COL[t.rec]}">${esc(t.rec)}</span>${(t.adds||[]).map(a => `<span class="tag">追加 ${esc(a)}</span>`).join('')}</td>
       <td data-l="区分"><select id="cls-${t.id}" data-t="${t.id}" class="scls" aria-label="${esc(t.name)}の区分">${CLASSES.map(c => `<option ${S.cls[t.id]===c?'selected':''}>${c}</option>`).join('')}</select></td>
       <td data-l="戦略">${stSel}</td></tr>`;
@@ -279,8 +285,8 @@ function strats(){
 }
 
 function tsv(){
-  const head = ['theme_id','テーマ','区分','戦略番号','戦略名','順番','推奨区分','推奨から変更','状態'];
-  const rows = D.themes.map(t => { const z = S.cls[t.id]==='重点' ? S.st[t.id] : ''; return [t.id, t.name, S.cls[t.id], z, z ? S.names[z] : '', z ? S.order[z] : '', t.rec, (S.cls[t.id]!==t.rec) ? 'はい' : '', (S.cls[t.id]===R.cls[t.id]&&S.st[t.id]===R.st[t.id]&&D.decided) ? (t.state||'') : '案']; });
+  const head = ['theme_id','テーマ','区分','戦略番号','戦略名','順番','推奨区分','推奨から変更','理由','状態'];
+  const rows = D.themes.map(t => { const z = S.cls[t.id]==='重点' ? S.st[t.id] : ''; const same = S.cls[t.id]===R.cls[t.id]&&S.st[t.id]===R.st[t.id]&&D.decided; return [t.id, t.name, S.cls[t.id], z, z ? S.names[z] : '', z ? S.order[z] : '', t.rec, (S.cls[t.id]!==t.rec) ? 'はい' : '', same ? (t.reason||'') : '', same ? (t.state||'') : '案']; });
   document.getElementById('tsv').textContent = [head, ...rows].map(r => r.join('\t')).join('\n');
 }
 
@@ -290,6 +296,7 @@ try { AX = localStorage.getItem(KEY+'-ax') || 'weapon'; } catch(e) {}
 const STAGES = [['O1','解決手段の認知'],['O2','理解・不安の解消'],['O3','比較で選ばれる'],['O4','購入の後押し'],['O5','商品の改善']];
 const WEAP = D.weapons;
 const COMMON = D.weapon_common;
+const wsub = w => { const i = (D.winfo||{})[w]; if (!i) return COMMON.includes(w) ? '' : '<div class="small">weapons.tsv にない</div>'; return `<div class="small">消費者の言葉：${i.words ? esc(i.words) : '<span style="color:var(--rose)">未記入</span>'}</div>${i.state==='案' ? '<span class="tag">案</span>' : ''}`; };
 const sameOnly = w => D.themes.every(t => (t.weapons||[]).filter(x => x.w===w).every(x => x.k==='同質'));
 function axes(){
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ax === AX)));
@@ -309,7 +316,7 @@ function axes(){
       const cells = live.map(s => tsOf(s.no).filter(t => (t.weapons||[]).some(x => x.w===w)));
       const offs = off.filter(t => (t.weapons||[]).some(x => x.w===w));
       const used = cells.filter(c => c.length).length;
-      rows += `<tr><th>${esc(w)}</th>${cells.map(c => `<td class="cell ${c.length && used>1 && !COMMON.includes(w) ? 'hit' : ''}">${c.map(t => `<div>${esc(t.name)}</div>`).join('') || '<span class="small">－</span>'}</td>`).join('')}<td class="cell ${offs.length && !used ? 'gap' : ''}">${offs.map(t => `<div class="small">${esc(t.name)}</div>`).join('') || '<span class="small">－</span>'}</td></tr>`;
+      rows += `<tr><th>${esc(w)}${wsub(w)}</th>${cells.map(c => `<td class="cell ${c.length && used>1 && !COMMON.includes(w) ? 'hit' : ''}">${c.map(t => `<div>${esc(t.name)}</div>`).join('') || '<span class="small">－</span>'}</td>`).join('')}<td class="cell ${offs.length && !used ? 'gap' : ''}">${offs.map(t => `<div class="small">${esc(t.name)}</div>`).join('') || '<span class="small">－</span>'}</td></tr>`;
       if (used > 1 && !COMMON.includes(w)) F.push(`<b>重なり</b>　「${esc(w)}」を${used}つの戦略で使っています（${cells.flatMap(c => c.map(t => t.name)).map(esc).join('・')}）。訴求の言い方をそろえるか、どちらかを主にしてください。`);
       if (!used && offs.length && !sameOnly(w)) F.push(`<b>使っていない武器</b>　「${esc(w)}」は重点外のテーマ（${offs.map(t => esc(t.name)).join('・')}）にしかありません。重点の戦略で使えないか確かめてください。`);
     });
@@ -341,7 +348,7 @@ function asg(){
   const body = A.map(a => `<tr><td data-l="戦略">戦略${a.no}</td><td data-l="施策機会">${esc(a.opp)}<div class="small">${esc((D.themes.find(t => t.id===a.theme)||{}).name)}</div></td><td data-l="変化の型">${esc(a.type)}</td><td data-l="月間検索数">${fmt(a.size)}</td>${CH.map(([k,l]) => `<td data-l="${l}">${lab(a.ch[k]||'－')}</td>`).join('')}<td data-l="遷移先">${esc(a.dest)}</td><td data-l="入れた理由" class="small">${esc(a.why)}${a.say ? `<div>言い方：${esc(a.say)}</div>` : ''}${(a.adds||[]).map(x => `<span class="tag">追加 ${esc(x)}</span>`).join('')}</td></tr>`).join('');
   document.getElementById('asg').innerHTML = head + '<tbody>' + body + '</tbody>';
   const N = [];
-  (D.say||[]).forEach(w => N.push(`<b>言い方（戦略${esc(w.no)}${w.weapon ? '・' + esc(w.weapon) : ''}${(w.targets||[]).length ? '・' + (w.targets||[]).map(esc).join('・') : ''}）</b>　${esc(w.text)}<span class="tag">追加 ${esc(w.add_id)}</span>`));
+  (D.say||[]).forEach(w => N.push(`<b>言い方（戦略${esc(w.no)}${w.weapon ? '・' + esc(w.weapon) : ''}${(w.targets||[]).length ? '・' + (w.targets||[]).map(esc).join('・') : ''}）</b>　${esc(w.text)}<span class="tag">追加 ${esc(w.add_id)}</span><div class="small">消費者の言葉：${w.words ? esc(w.words) : '<span style="color:var(--rose)">未記入</span>'}</div>`));
   (D.notes||[]).forEach(x => N.push(x));
   if (!(D.assign||[]).length) N.push('<b>割当なし</b>　まだ strategy_channel_*.tsv を作っていません。区分と束ね方を決めたら assign.py で作ります。');
   if ((D.assign||[]).length !== A.length) N.push('<b>試している内容</b>　区分・束ね方を変えたため、割当は決めた内容のうち今も重点の行だけを出しています。割当の作り直しは assign.py で行います。');
@@ -354,6 +361,11 @@ function addt(){
   document.getElementById('warn').innerHTML = (W.length ? W.map(w => `<div><b>警告</b>　${esc(w)}</div>`) : ['<div>追加データの警告はありません。</div>']).join('') + ((D.canceled||[]).length ? `<div><b>取消</b>　${esc(D.canceled.join('・'))}</div>` : '');
   const L = D.log||[];
   document.getElementById('logt').innerHTML = L.length ? `<thead><tr>${L[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${L.slice(1).map(r => `<tr>${r.map((c,i) => `<td data-l="${esc(L[0][i])}" class="${i===4?'small':''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>` : '<tbody><tr><td>判断のログはまだありません。</td></tr></tbody>';
+}
+function pdt(){
+  const P = D.product||[];
+  document.getElementById('pfile').textContent = D.product_file ? `ファイル：${D.product_file}` : '';
+  document.getElementById('pdt').innerHTML = P.length ? `<thead><tr><th>テーマ</th><th>条件</th><th>種類</th><th>比較の区分</th><th>分類</th><th style="white-space:nowrap">弱み</th><th>理由</th></tr></thead><tbody>${P.map(r => `<tr><td data-l="テーマ"><b>${esc(r['テーマ'])}</b><div class="small">${esc(r['theme_id'])}・今の区分 ${esc(r['テーマの区分'])}${r['施策機会（O5）'] ? '・' + esc(r['施策機会（O5）']) : ''}</div></td><td data-l="条件">${esc(r['条件'])}<div class="small">${esc(r['条件ID'])}</div></td><td data-l="種類">${esc(r['種類'])}</td><td data-l="比較の区分">${esc(r['比較の区分'])}</td><td data-l="分類">${esc(r['基本フローの分類'])}</td><td data-l="弱み">${esc(r['商品課題（弱み）']||'－')}</td><td data-l="理由" class="small">${esc(r['理由'])}</td></tr>`).join('')}</tbody>` : '<tbody><tr><td>商品企画に渡す条件はありません。</td></tr></tbody>';
 }
 function all(){ figs(); draw(); table(); strats(); axes(); asg(); tsv(); save(); }
 document.addEventListener('change', e => {
@@ -376,6 +388,7 @@ document.getElementById('lead').textContent = D.lead;
 document.getElementById('rule').textContent = D.rule_text;
 document.querySelectorAll('.lowp').forEach(e => e.textContent = D.lowp);
 addt();
+pdt();
 all();
 }
 </script>

@@ -2,13 +2,16 @@
 使い方: python3 -I sheet.py <案件フォルダ>   → <案件>/strategy/戦略判断シート_<案件名>_YYYYMMDD.html
 - 案件の文言は strategy/conf/page_text.tsv（案件名・見出し・リード）と theme_text.tsv（補足・表現の注意の強さ）。
 - 割当は strategy_channel_*.tsv（最新）を表示する。今の判断・ルールで作り直した割当と違えば警告を出す（作り直しは assign.py）。
-- シートで変えた区分・束ね方は、画面のTSVをコピーして渡す（正本はリポジトリのTSV）。"""
+- シートで変えた区分・束ね方は、画面のTSVをコピーして渡す（正本はリポジトリのTSV）。推奨から変えた行は「理由」を書く（空なら警告）。
+- 同時に、商品企画に渡す条件（分類が商品課題の条件と、商品課題（弱み）の印の条件）を
+  <案件>/strategy/商品企画_<案件名>_YYYYMMDD.tsv に出す（該当がなければ出さない）。"""
 import sys, os, json, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from layers import HERE, latest, read_tsv, new_name, rv, CH
+from layers import HERE, latest, read_tsv, write_tsv, new_name, rv, CH
 from overlay import build
 from assign import plan
 
+PHEAD = ["theme_id", "テーマ", "テーマの区分", "条件ID", "条件", "種類", "比較の区分", "基本フローの分類", "商品課題（弱み）", "施策機会（O5）", "理由"]
 KIT = open(os.path.join(HERE, "..", "VERSION")).read().strip()
 
 
@@ -55,6 +58,7 @@ def main():
     for t in D["themes"]:
         x = dict(t)
         x["state"] = st_rows.get(t["id"], {}).get("状態", "")
+        x["reason"] = st_rows.get(t["id"], {}).get("理由", "")
         themes.append(x)
     cf, A = channel(case, D)
     warn = list(D["warnings"])
@@ -80,13 +84,23 @@ def main():
                      text="／".join(f"{k}：{v}" for k, v in r["values"].items() if v), src=r["meta"]["出典"], date=r["meta"]["日付"],
                      channels=types[r["kind"]]["channels"]) for r in D["add"]["rows"]]
     nopp = sum(len(t["opps"]) for t in themes)
+    cls_of = {t["id"]: t["cls"] for t in themes}
+    prows = [{"theme_id": p["theme"], "テーマ": p["tname"], "テーマの区分": cls_of.get(p["theme"], ""), "条件ID": p["cond"], "条件": p["text"],
+              "種類": p["kind"], "比較の区分": p["compare"], "基本フローの分類": p["cls"], "商品課題（弱み）": p["weak"],
+              "施策機会（O5）": p["o5"], "理由": p["why"]} for p in D["product"]]
+    if not D["weak_known"]:
+        warn.append("照合に「商品課題（弱み）」の列がない（usp_match 2026.12.01c より前）。商品企画に渡す条件は分類が商品課題のものだけ")
+    pf = None
+    if prows:
+        pf = new_name(f"{case}/strategy", f"商品企画_{name}", "tsv")
+        write_tsv(pf, prows, PHEAD)
     lead = pg.get("リード") or (f"{pg.get('カテゴリ', '')}（{name}）。工程06の施策機会{nopp}件をもとに、テーマの区分・戦略への束ね方・順番・施策への割当を決めるシートです。"
                                  "ここで区分などを変えて試すこともできますが、正本はリポジトリの strategies_*.tsv です。")
     data = dict(
         kit=KIT, key=f"lm-strategy-{os.path.basename(case)}-{D['strategies_file'] or 'rec'}", decided=D["decided"],
         base=D["base"], strategies_file=D["strategies_file"], channel_file=cf, src=D["src"], all_cagr=D["all_cagr"],
         themes=themes, strategies=[dict(no=s["no"], name=s["name"], themes=s["themes"]) for s in D["strategies"]],
-        weapons=D["weapons"], weapon_common=[rv(R, "共通の空白の武器名"), rv(R, "実績の武器名")],
+        weapons=D["weapons"], winfo=D["winfo"], product=prows, product_file=os.path.basename(pf) if pf else "", weapon_common=[rv(R, "共通の空白の武器名"), rv(R, "実績の武器名")],
         assign=A, say=D["say"], notes=notes, low=low, lowp=f"{low:.0%}",
         cond_max=max([(t["mamoru"] or 0) + (t["sugu"] or 0) + (t["kakunin"] or 0) + (t["kadai"] or 0) for t in themes] + [1]),
         add_rows=add_rows, canceled=D["add"]["canceled"], warnings=warn, log=log_rows(case),
@@ -98,6 +112,7 @@ def main():
     out = new_name(f"{case}/strategy", f"戦略判断シート_{name}", "html")
     open(out, "w", encoding="utf-8").write(html)
     print(f"{out}：テーマ {len(themes)}・戦略 {len(D['strategies'])}・割当 {len(A)}（{cf}）・追加 {len(add_rows)}・ログ {max(len(data['log']) - 1, 0)}")
+    print(f"{pf}：商品企画に渡す条件 {len(prows)}（テーマ {len({r['theme_id'] for r in prows})}）" if pf else "商品企画に渡す条件はない（ファイルは出さない）")
     for w in warn:
         print("警告：" + w)
 
