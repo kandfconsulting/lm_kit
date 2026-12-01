@@ -1,4 +1,4 @@
-# P5 ペルソナの生成（ルール版）
+# P5 ペルソナの生成（ルール版）※旧ペルソナ。判断の単位は購買セグメントと選び方のタイプ（segment.py）。下流が切り替わるまで互換で残す
 # 使い方: python persona2.py 基本DB.xlsx 出力.xlsx ペルソナ辞書.tsv ペルソナ推測.tsv（推測.tsvがなければ推測の列は「未記入」で出る）
 # R1 人数の決め方：属性・状況のタグに基準（家族／ライフステージ／本人）を付け（ペルソナ辞書、人が確認）、家族・ライフステージのタグを1つずつ候補にする。
 #    0.5%未満の候補は同じ基準の一番大きい候補に寄せ、それでも0.5%未満なら本人ペルソナに寄せる
@@ -23,7 +23,9 @@ pdict=pd.read_csv(dictf,sep='\t'); t2b=dict(zip(pdict['タグ'],pdict['基準'])
 import os
 NC=['名前','人物像の推測','状況の推測','重視する点の推測','ジャーニーの推測','比べるブランドの推測','不安の推測']
 nm=pd.read_csv(namef,sep='\t').set_index('主タグ') if os.path.exists(namef) else pd.DataFrame(columns=NC)
-ok=db[db['⑤ 対象外'].isna()&(db['①-a 目的']!='利用中')].copy(); ok['k']=ok['KW'].map(N); tot=ok[V].sum()
+ok=db[db['⑤ 対象外'].isna()&(db['①-a 目的']!='利用中')].copy(); ok['k']=ok['KW'].map(N)
+ok=ok[~((ok['区分']=='カテゴリ')&~ok['k'].isin(set(kmap['KW'].map(N))))].copy()   # 確認①で除いたグループの語（グループ_KW対応にないカテゴリの語）は数えない（購買セグメントと同じ）
+tot=ok[V].sum()
 tl=lambda r,c: str(r[c]).split('／') if isinstance(r[c],str) else []
 ok['attr']=ok.apply(lambda r:tl(r,'①-b 属性・状況'),axis=1); ok['nay']=ok.apply(lambda r:tl(r,'①-b 悩み'),axis=1)
 # 手順1：属性・状況のタグを1つずつ候補にする（本人の基準のタグは本人ペルソナの一部として扱う）

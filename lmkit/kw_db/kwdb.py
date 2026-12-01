@@ -6,6 +6,7 @@
 #   s3     設定 状態        経路の整理・新出語・取り直し候補・keyword_infoの依頼リスト
 #   flags  設定 状態        ⑤①②③④を付け、確認の表（状態/確認_S4.md S5 S6）を出す
 #   build  設定 状態 出力.xlsx   基本DBを書き出す
+#   どの命令も末尾に --case 案件フォルダ を付けられる（規模の設定 scale.tsv を読む。なければ設定フォルダが <案件>/p1/conf ならその案件、どちらでもなければ「標準」）
 # 入力はすべて設定フォルダ（TSV）と状態フォルダのraw（取得したJSON）。毎回ここから作り直すので再実行してよい。
 # NOは状態/no.tsvに一度振ったら固定（版を重ねても変えない）。
 import sys, os, re, json, csv, hashlib, unicodedata, urllib.request
@@ -13,6 +14,18 @@ import pandas as pd
 from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE)); import scale
+CASE = None   # 案件フォルダ（規模の設定を読む）。__main__ で決める
+NARROW = '絞り込み表現'   # ①-b の絞り込み表現（〜でも使える・〜なし・不使用・対応 など）。tags.tsv に区分「絞り込み表現」の行がなければ kit の narrow.tsv を使う
+
+def sc(item):
+    """規模の設定の値（lmkit/scale.py）。案件がわからないときは「標準」"""
+    return scale.get(CASE or os.path.join(HERE, '（案件なし）'), item)
+
+def sc_changed():
+    """標準と違う規模の設定（R1・P1の項目）。[(項目, 値, 元)]"""
+    rs = scale.report(CASE or os.path.join(HERE, '（案件なし）'))
+    return [(r['項目'], r['値'], r['元']) for r in rs if r['工程'] == 'P1' and r['値'] != r['標準']]
 PRIO = ['利用中', '試したい', '買いたい', '比べたい', '確かめたい', '解決したい', '知りたい']
 POS = ['自社直前', '自社の前', '自社の後', '競合の直前', '競合の前', '競合の後ろ']
 STAGES = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6']
@@ -100,6 +113,10 @@ def load_conf(conf):
     C['tags'] = tsv(conf, 'tags.tsv', ['区分', 'タグ', '判定語'], opt=True)
     for c in ['例外', '除いて照合']:
         if c not in C['tags'].columns: C['tags'][c] = ''
+    if not (C['tags']['区分'] == NARROW).any():   # 絞り込み表現の既定（案件で書けばそちらを使う）
+        nt = pd.read_csv(os.path.join(HERE, 'narrow.tsv'), sep='\t', dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+        if '追加した段階' not in C['tags'].columns and len(C['tags']): C['tags']['追加した段階'] = 'S5'
+        C['tags'] = pd.concat([C['tags'], nt], ignore_index=True).fillna('')
     pp = os.path.join(conf, 'purpose.tsv')
     C['purpose'] = tsv(conf if os.path.exists(pp) else HERE, 'purpose.tsv', ['目的', '判定語'])
     for v in C['rules']['判定']:
@@ -120,6 +137,7 @@ def load_conf(conf):
     C['prod'] = terms(C['case'].get('商品語', ''))
     C['cat'] = C['prod'] + terms(C['case'].get('カテゴリ語', ''))
     C['goal'] = terms(C['case'].get('目的語', ''))
+    C['prodrel'] = C['cat'] + terms(C['case'].get('商品に関わる語', ''))   # 商品に関わる検索の判定語＝商品語・カテゴリ語＋「商品に関わる語」（商品の種類・形状など）
     C['leak'] = terms(C['case'].get('漏れ点検語', '薬／病院／医師／治療／検査／症候群／病気'))
     # ルール（@ルール名で他のルールの判定語を使える）
     byname = {r['ルール']: r['判定語'] for _, r in C['rules'].iterrows()}
@@ -355,6 +373,8 @@ def cmd_s23(conf, st, stage):
     need = cur[~cur['key'].isin(ex['key']) & ~cur['key'].isin(pend['key']) & ~cur['取得済み'] & (cur['取得元'] != '10未満')]
     capinfo = None
     lim = str(C['case'].get('検索数を取る上限', '')).strip()
+    slim = sc('KWの上限（語）')   # 規模の設定：数なら case.tsv の上限と小さい方。「上限なし」は case.tsv のまま
+    if isinstance(slim, int): lim = str(min(int(lim), slim) if lim else slim)
     if lim:  # 取得の上限：依頼済みの語数を差し引いた残りだけ依頼する。上限の例外区分（自社など）は上限を超えても依頼する
         lim = int(lim); done = req_keys(st)
         exc = set(split_terms(C['case'].get('上限の例外区分', '')))
@@ -365,6 +385,7 @@ def cmd_s23(conf, st, stage):
         prev = set(json.load(open(os.path.join(st, 'over_cap.json'), encoding='utf-8'))) if os.path.exists(os.path.join(st, 'over_cap.json')) else set()
         json.dump(sorted(prev | set(over['key'])), open(os.path.join(st, 'over_cap.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         capinfo = (lim, len(done), len(must), len(take) - len(must), len(over), over['取得元'].value_counts().to_dict())
+        if isinstance(slim, int): capinfo += (f'規模の設定「KWの上限（語）」{slim}語',)
         need = take
     files = todo(st, list(need['KW']), stage)
     L = [f'# 確認_{stage}（{C["case"].get("商材名", "")}）', '',
@@ -372,8 +393,8 @@ def cmd_s23(conf, st, stage):
          f'- 取得前に外す：{len(ex)}語／要確認：{len(pend)}語／keyword_info済み：{int(cur["取得済み"].sum())}語',
          f'- keyword_infoの依頼：{len(need)}語 → ' + ('、'.join(files) if files else 'なし'), '']
     if capinfo:
-        lim, nd, nm, nt, no_, src = capinfo
-        L += [f'## 検索数を取る上限：{lim:,}語（依頼済み {nd:,}語）',
+        lim, nd, nm, nt, no_, src = capinfo[:6]
+        L += [f'## 検索数を取る上限：{lim:,}語（依頼済み {nd:,}語）' + (f'（{capinfo[6]}）' if len(capinfo) > 6 else ''),
               f'- 今回の依頼：例外区分 {nm:,}語＋上位から {nt:,}語。上限外（検索数を取らず語だけ残す）：{no_:,}語（' + '・'.join(f'{k} {v}' for k, v in src.items()) + '）', '']
     cap = int(C['case'].get('依頼の上限') or 5000)
     if len(need) > cap:
@@ -411,6 +432,14 @@ def cmd_s23(conf, st, stage):
         L += ['## 経路の起点の案（定義C1〜C5。競合は既定で起点にしない）', '| 区分 | 軸 | KW | 検索数 | まとめた語 | 理由 |', '|---|---|---|---|---|---|']
         L += [f'| {r.区分} | {r.軸} | {r.KW} | {int(r.検索数) if r.検索数 == r.検索数 and r.検索数 is not None else ""} | {r.まとめた語 or ""} | {r.理由} |' for r in plan.itertuples()]
         L += [f'- ⚠ {w}' for w in warn] + ['']
+        npath = sc('経路の本数'); nst = len(plan)
+        L.append(f'- 経路の本数（規模の設定）：{npath}本 → path_finder の limit は起点1語あたり {max(npath // max(nst, 1), 1)}（{npath}÷起点{nst}語）')
+        sp = os.path.join(st, '規模で外した起点.tsv')
+        if C.get('scale_out_start'):
+            L.append('- 規模で外した起点の候補（「経路の起点の語数」を戻せば起点になる語）：' + '、'.join(C['scale_out_start']))
+            pd.DataFrame({'KW': C['scale_out_start']}).to_csv(sp, sep='\t', index=False)
+        elif os.path.exists(sp): os.remove(sp)
+        L.append('')
         # 取り直し候補
         st_ = [norm(s).split() for s in C['seeds']['KW']]
         c = df[df['取得元'].isin(['経路']) | df['取得元'].str.startswith('他ツール')]
@@ -438,6 +467,8 @@ def start_plan(C, v):
     C4 選ぶ順＝AXES1の各軸の1位を先に取り、残りを中心・未分類以外の軸から検索数の多い順に足す（カテゴリの起点の数、既定9）
     C5 自社＝自社の語で検索数が最大の1語（case.tsvの「自社の起点」があればそれ）"""
     lo = int(C['case'].get('intent下限') or 20); n = int(C['case'].get('起点の数') or 9)
+    sn = sc('経路の起点の語数')
+    if any(k == '経路の起点の語数' for k, _, _ in sc_changed()): n = min(n, sn)   # 規模の設定が標準と違うときだけ、case.tsv の数と小さい方
     shudan = [key(x) for x in split_terms(C['case'].get('手段の語', ''))]
     s = C['seeds']; s = s[s['区分'] == 'カテゴリ']
     sk = sorted([(topic_key(C, w), a) for w, a in zip(s['KW'], s['軸']) if a], key=lambda x: (-len(x[0]), x[0]))
@@ -463,6 +494,12 @@ def start_plan(C, v):
         if len(pick) >= n: break
         if w not in pick and a not in ('中心', '未分類'): pick.append(w); why[w] = '検索数の順'
     out = rep[rep['KW'].isin(pick)].copy(); out['理由'] = out['KW'].map(why); out['区分'] = 'カテゴリ'
+    if n < int(C['case'].get('起点の数') or 9):   # 規模で外した起点の候補（数を戻せば入る語）
+        full = int(C['case'].get('起点の数') or 9); more = []
+        for w, a in zip(rep['KW'], rep['軸']):
+            if len(pick) + len(more) >= full: break
+            if w not in pick and a not in ('中心', '未分類'): more.append(w)
+        C['scale_out_start'] = more
     own = C['case'].get('自社の起点', '').strip()
     o = v[v['区分'] == '自社'].sort_values(['_v', 'KW'], ascending=[False, True])
     if own: o = v[v['key'] == norm(own)] if (v['key'] == norm(own)).any() else pd.DataFrame([dict(KW=own, _v=None)])
@@ -564,7 +601,7 @@ def flags(C, st):
         A.append(got[0]); Aw.append(got[1])
     db['①-a 目的'] = A; db['①-a 根拠語'] = Aw
     # ①-b
-    for g in ['悩み', '属性・状況', 'こだわり条件']: db['①-b ' + g] = None
+    for g in ['悩み', '属性・状況', 'こだわり条件', NARROW]: db['①-b ' + g] = None
     tagcnt = Counter()
     for i, (n, x) in enumerate(zip(db['KW'], out5)):
         if x: continue
@@ -606,6 +643,9 @@ def flags(C, st):
     base = v[catonly].max() if catonly.any() else None
     db['③ キャンペーン区分'] = [None if x else '指名' if o else '競合' if c else ('一般単体' if base and co and vv >= base * 0.5 else 'その他一般')
                           for (o, c), x, co, vv in zip(br, out5, catonly, v)]
+    # 商品に関わる検索（購買セグメント・選び方のタイプの規模の分母）：商品カテゴリ・商品の種類・形状・ブランドの語を含む、またはジャーニーが比較検討・購入
+    db['商品に関わる検索'] = [None if x else ('○' if (o or c or first_hit(C['prodrel'], n, k) or j in ('比較検討', '購入')) else None)
+                         for (o, c), x, n, k, j in zip(br, out5, db['KW'], db['key'], db['② ジャーニー'])]
     return dict(df=df, db=db, ex=ex, pend=pend, R=R, K=K, P=P, tagcnt=tagcnt, NO=NO)
 
 def vsum(s): return int(pd.to_numeric(s, errors='coerce').fillna(0).sum())
@@ -700,7 +740,7 @@ def cmd_build(conf, st, out):
         '年間': [am(k, 'volume_total') for k in db['key']], 'トレンド': [am(k, 'volume_trend') for k in db['key']],
         '競合度': [am(k, 'competition') for k in db['key']], 'CPC（USD）': [am(k, 'cpc') for k in db['key']]})
     for c in ['①-a 目的', '①-a 根拠語', '①-b 悩み', '①-b 属性・状況', '①-b こだわり条件', '② ジャーニー', '② 根拠', '③ キャンペーン区分', '④ 位置情報',
-              '直前に検索される語（上位3）', '次に検索される語（上位3）', '経路本数', '⑤ 対象外', '⑤ 理由']:
+              '直前に検索される語（上位3）', '次に検索される語（上位3）', '経路本数', '⑤ 対象外', '⑤ 理由', '①-b ' + NARROW, '商品に関わる検索']:   # 版2で足した2列は末尾（前の版の列の位置を変えない）
         out_db[c] = db[c].values
     sheet('基本DB', out_db, {'KW': 30, '直前に検索される語（上位3）': 40, '次に検索される語（上位3）': 40, '⑤ 理由': 30}, {'トレンド': PCT})
     # 基本情報
@@ -708,6 +748,10 @@ def cmd_build(conf, st, out):
     cnt = (f'{n}語（' + '・'.join(f'{k} {v}' for k, v in db['取得元'].map(lambda s: '他ツール' if s.startswith('他ツール') else s).value_counts().items()) +
            f'）。対象内 {int(db["⑤ 対象外"].isna().sum())}・⑤対象外 {int(db["⑤ 対象外"].notna().sum())}。取得前に外した語 {len(F["ex"])}（全KW一覧）')
     info = pd.concat([info, pd.DataFrame([dict(分類='件数', 項目='基本DBの語数', 内容=cnt, 確定した段階='S6')])])
+    chg = sc_changed()
+    if chg:   # 規模の設定が標準と違うときだけ書く（標準なら前の版と同じ出力）
+        info = pd.concat([info, pd.DataFrame([dict(分類='規模の設定', 項目=f'規模の設定（{scale.preset(CASE) if CASE else "標準"}）',
+                                                  内容='／'.join(f'{k}＝{v}（{src}）' for k, v, src in chg) + '。外したものは「規模で外したもの」シート', 確定した段階='S6')])])
     sheet('基本情報', info, {'項目': 22, '内容': 90})
     # ブランド辞書
     b = C['brands'].copy(); mx, mv = [], []
@@ -784,13 +828,21 @@ def cmd_build(conf, st, out):
         else: rows.append((h, c, '', '（項目名のみ。説明なし）', ''))
     kd = pd.DataFrame(rows, columns=['日本語の見出し', '元の項目名', '階層', '説明', '例']); kd.insert(0, '列', range(1, len(kd) + 1))
     sheet('KW_RAW説明', kd.replace('', None), {'説明': 60})
+    if chg:   # 規模で外したもの（あとで足せるように）：上限外の語（検索数を取らなかった）と、外した経路の起点の候補
+        rows = [('KWの上限（語）', r['KW'], r['取得元'], '検索数を取らず語だけ残した（基本DBの検索数は「上限外」）') for _, r in db[db['key'].isin(oc)].iterrows()]
+        sp = os.path.join(st, '規模で外した起点.tsv')
+        if os.path.exists(sp):
+            rows += [('経路の起点の語数', w, '起点の候補', '経路を取らなかった（起点の数を戻せば起点の案に入る）') for w in pd.read_csv(sp, sep='\t', dtype=str)['KW']]
+        sheet('規模で外したもの', pd.DataFrame(rows, columns=['項目', 'KW', '取得元', '扱い']), {'KW': 30, '扱い': 50})
     wb.close()
     print(f'書き出し: {out}（基本DB {n}語・KW_RAW {len(kr)}行・経路_RAW {len(P)}本・全KW一覧 {len(al)}語）')
 
 if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) < 3: print(__doc__ or open(__file__).read().split('\nimport')[0]); sys.exit(1)
+    if '--case' in a: i = a.index('--case'); CASE = a[i + 1]; del a[i:i + 2]
     cmd, conf, st = a[0], a[1], a[2]; os.makedirs(st, exist_ok=True)
+    if CASE is None and os.path.basename(os.path.dirname(os.path.abspath(conf))) == 'p1': CASE = os.path.dirname(os.path.dirname(os.path.abspath(conf)))
     if cmd == 'fetch': cmd_fetch(conf, st, *a[3:])
     elif cmd in ('s2', 's3'): cmd_s23(conf, st, cmd.upper())
     elif cmd == 'seeds': cmd_seeds(conf, st)

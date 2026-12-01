@@ -2,3 +2,18 @@
 theme	テーマ名	p2	波1	文	空	CEP・選び方・手段の入口の名前（共通ブリーフのブリーフ一覧の「名前」＝ペルソナCEPの「名前」）。作る：common_brief/brief.py
 theme	テーマの種類	p2	波1	CEP／選び方／手段の入口	空	ブリーフ一覧の「種別」。作る：common_brief/brief.py
 theme	規模	p2	波1	数	空	テーマの検索規模（ブリーフ一覧の「規模（月の検索回数の推計）」＝KW対応でテーマに入る語の検索数の合計）。作る：common_brief/brief.py
+theme	主なセグメント	p2	版2	SEG01:0.62／SEG00:0.30 の形（ID:割合、「／」区切り、割合の大きい順）	SEG00:1	テーマの検索数に占める購買セグメントの語の割合（persona_cep/segment.py の「テーマ×セグメント」。下限未満のセグメントの語は SEG00 に数える）。作る：common_brief/brief.py
+theme	主なタイプ	p2	版2	TYP01:0.12 の形（ID:割合、「／」区切り、割合の大きい順、0.5%以上）	空	テーマの検索数に占める選び方のタイプの条件の語の割合（下限未満のタイプも出す。seg の下限未満で見分ける）。タイプがなければ空。作る：common_brief/brief.py
+crit	theme_id	p2	版2	テーマID	空	区分ID（{theme_id}-B13-{連番2桁}）のテーマ。作る：common_brief/brief.py（ペルソナCEPの「条件の区分_テーマ」）
+crit	条件の言葉	p2	版2	文	空	条件（①-b こだわり条件のタグ名、または「絞り込み：」＋①-b 絞り込み表現のタグ名）。作る：common_brief/brief.py
+crit	セグメント	p2	版2	セグメントID	SEG00	その区分が当てはまる購買セグメント（SEG00＝共通。区分がセグメントで変わる条件はセグメントごとに行が分かれる）。作る：common_brief/brief.py
+crit	区分	p2	版2	必須寄り／優先寄り／不明	区分＝不明	推定した区分（persona_cep/segment.py の区分の推定。判定ではない）。作る：common_brief/brief.py
+crit	確度	p2	版2	高／中／低	空	区分の確度（票の差2以上で反対なし＝高、反対なし＝中、ほか・不明＝低）。どの確度から使うかは人が決める。作る：common_brief/brief.py
+crit	根拠	p2	版2	文	空	材料ごとの値（語の形・経路の位置・知恵袋・属性への偏り）とテーマ内の検索数。作る：common_brief/brief.py
+seg	層	p2	版2	セグメント／タイプ	空	購買セグメント（SEG）か選び方のタイプ（TYP）か。作る：common_brief/brief.py（ペルソナCEPの「購買セグメント一覧」「選び方のタイプ」）
+seg	名前	p2	版2	文	空	名前（p2/conf/seg_names.tsv があればそれ、なければ機械の名前：共通／属性名の人／条件で選ぶ）。作る：common_brief/brief.py
+seg	必須の条件	p2	版2	条件を「・」区切り	空	必須寄りの条件の組（タイプの行は空）。作る：common_brief/brief.py
+seg	優先の条件	p2	版2	条件を「・」区切り	空	優先寄りの条件（タイプの行はそのタイプの条件）。作る：common_brief/brief.py
+seg	規模の割合	p2	版2	0〜1	空	商品に関わる検索（基本DBの「商品に関わる検索」）に対する割合。SEG00 はほかのセグメントに入らない分。作る：common_brief/brief.py
+seg	下限未満	p2	版2	○／空	空	規模が商品に関わる検索の5%未満（セグメントは共通の中に印として残す。施策の側で使うかを選ぶ）。作る：common_brief/brief.py
+seg	人物像	p2	版2	文	空	肉付けの属性と使う言葉（分ける基準には使わない）。作る：common_brief/brief.py
