@@ -3,6 +3,7 @@
 set -e; DB="$1"; OUT="$2"; C="$3"; D="$(dirname "$0")"
 python3 -I -W ignore "$D/p2.py" "$DB" "$OUT" "$C/group_edit.tsv"   # group_edit.tsv（確認①の判断）がなければ編集なし
 python3 -I -W ignore "$D/cep2.py" "$DB" "$OUT" "$C/cep_text.tsv" "$C/persona_dict.tsv" "$C/shudan_tags.tsv"
-python3 -I -W ignore "$D/persona2.py" "$DB" "$OUT" "$C/persona_dict.tsv" "$C/persona_names.tsv"
+python3 -I -W ignore "$D/persona2.py" "$DB" "$OUT" "$C/persona_dict.tsv" "$C/persona_names.tsv"   # 旧ペルソナ（下流が購買セグメントに切り替わるまで互換で残す）
+python3 -I -W ignore "$D/segment.py" "$DB" "$OUT" "$C"   # 購買セグメントと選び方のタイプ（区分の推定）
 python3 -I -W ignore "$D/growth.py" "$DB" "$OUT"
 python3 -I "$D/fmt.py" "$OUT"
