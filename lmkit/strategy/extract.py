@@ -1,10 +1,14 @@
 """戦略判断 ②抜き出し：p2・p3・p4 の出力（①）から、判断に使う事実だけを1本のJSONにする。
 仕分け（区分）・武器・表現の注意の強さなどの判断は入れない（overlay.py が③の追加と重ねて出す）。
 使い方: python3 -I extract.py <案件フォルダ>   → <案件>/strategy/base/page_data_YYYYMMDD.json
+条件の属性（テーマID・条件・種類・比較の区分・分類・差別化の余地・商品課題（弱み））とテーマ名は、案件の attrs/ に属性表
+（cond_p3・theme_p2。lmkit/attrs.py）があればそこから読む。なければ照合の「基本フローの分類」・ペルソナCEPから読む。
 手で直さない。①が変わったら作り直す。"""
 import sys, os, json
 import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import attrs
 from layers import latest, new_name, CH
 
 WEAK = "商品課題（弱み）"
@@ -15,7 +19,7 @@ def nz(v):
     return None if pd.isna(v) else v
 
 
-def read_cond(f3):
+def read_cond(f3, A=None):
     """照合の「基本フローの分類」：上の表（テーマごとの件数）と、下の表（条件ごと）。空行で分かれる。"""
     raw = pd.read_excel(f3, "基本フローの分類", header=None)
     heads = [i for i, r in raw.iterrows() if str(r[0]) == "テーマID"]
@@ -27,8 +31,17 @@ def read_cond(f3):
     cond = full.iloc[:, :len(COND_COLS)].copy()   # 後ろに足された列は名前で読む（下の印だけ）
     cond.columns = COND_COLS[:len(cond.columns)]
     # 商品課題（弱み）の印（usp_match/flow4.py 2026.12.01c 以降）。列がなければ空（前の版と同じ）
-    cond["弱み"] = full[WEAK].astype(str).str.strip().eq("○").values if WEAK in full.columns else False
-    return top, cond, WEAK in full.columns
+    has_weak = WEAK in full.columns
+    cond["弱み"] = full[WEAK].astype(str).str.strip().eq("○").values if has_weak else False
+    if A:   # 属性表があれば条件の属性はそこから（Excel と同じ値なら触らない）
+        attrs.overlay(cond, A, "cond", "条件ID", {"theme_id": "テーマID", "条件": "条件", "種類": "種類", "比較の区分": "比較の区分",
+                                                 "基本フローの分類": "分類", "差別化の余地": "差別化の余地"})
+        T = A.get("cond", {})
+        if any(WEAK in rec for rec in T.values()):
+            has_weak = True
+            cond["弱み"] = [(T[str(i)][WEAK] == "○") if str(i) in T and WEAK in T[str(i)] else bool(w)
+                           for i, w in zip(cond["条件ID"], cond["弱み"])]
+    return top, cond, has_weak
 
 
 def main():
@@ -45,7 +58,10 @@ def main():
     idx = pd.read_excel(f2, "CEPの伸び_グラフ")
     reach = pd.read_excel(f2, "CEPの到達率")
     pers = pd.read_excel(f2, "ペルソナ一覧")
-    top, cond, has_weak = read_cond(f3)
+    A = attrs.load(case) if attrs.has(case) else None
+    if A:
+        attrs.overlay(grow, A, "theme", "ID", {"テーマ名": "名前"})
+    top, cond, has_weak = read_cond(f3, A)
     tl = pd.read_excel(f3, "テーマ一覧")
 
     size = {}

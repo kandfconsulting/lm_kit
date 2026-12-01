@@ -5,10 +5,16 @@
 # 設定フォルダ：channel_rules.tsv（変化の型×施策の初期適性）／kw_terms.tsv（KWの関連性の語：直接・代替手段）／brands.tsv（任意。p2/conf の写し。ブランド語＝直接）
 #   ／opp_text.tsv（Claudeが書く：現在の状態・理想の状態・消費者側の阻害要因・根拠）
 #   ／decisions.tsv（任意。手順5の人の判断：ID・判断・理由）。雛形は conf_template
+# 属性表（lmkit/attrs.py）：案件の attrs/ に cond_p3・theme_p2 があれば、条件の属性（theme_id・条件・種類・比較の区分・基本フローの分類・
+#   差別化の余地・商品課題（弱み））とテーマ名は属性表の値で読む（なければ照合・ペルソナCEPのExcelから）。案件フォルダは末尾の
+#   --case、なければ照合ファイルが p3/ にあればその上
 # 検査にNGがあれば、出力を書いたうえで終了コード1で終わる
 # 施策機会＝テーマ×変化の型（O1認知／O2理解・不安の解消／O3比較で選ばれる／O4購入の後押し／O5商品の改善）。ID＝{テーマID}-{型}（作り直しても変わらない）
 import sys, os, re, pandas as pd
-mode=sys.argv[1]; PC,BR,US,CONF,OUT=sys.argv[2:7]
+ARGV=sys.argv[1:]; CASE=None
+if '--case' in ARGV: _i=ARGV.index('--case'); CASE=ARGV[_i+1]; del ARGV[_i:_i+2]
+mode=ARGV[0]; PC,BR,US,CONF,OUT=ARGV[1:6]
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')); import attrs
 TH_AWARE=0.5      # O1：課題認知の検索数がテーマの50%以上のCEP
 AIO_MIN=0.5       # AIOが出る割合がこれ未満なら、AIOの適性を1段下げる
 DEM=[(10000,'A'),(1000,'B'),(0,'C')]   # 需要性（施策機会に紐づくKWの検索数）
@@ -82,6 +88,12 @@ stage={r['GID']:s(r['② ジャーニー']) for _,r in P['集計_グループ'].
 kw=P['KW対応'].dropna(subset=['CEP・選び方のID']).copy()
 kw['ジャーニー']=kw['GID'].map(stage).fillna('')
 kw['検索数']=pd.to_numeric(kw['検索数（直近3ヶ月平均）'],errors='coerce').fillna(0)
+CASE=CASE or attrs.case_of(US)
+A=attrs.load(CASE) if attrs.has(CASE) else None   # 属性表があれば条件・テーマの属性はそこから読む
+if A:
+    attrs.overlay(U['比較'],A,'cond','条件ID',{'theme_id': 'テーマID', '条件': '条件', '種類': '種類', '比較の区分': '比較の区分', '基本フローの分類': '基本フローの分類', '差別化の余地': '差別化の余地', '商品課題（弱み）': '商品課題（弱み）'})
+    for sh in ('CEP','選び方・手段の入口'): attrs.overlay(P[sh],A,'theme','ID',{'テーマ名':'名前'})
+    print('属性表から読む：'+'・'.join(os.path.basename(f) for f in A.files.values()))
 units=pd.concat([P['CEP'].assign(種別='CEP'),P['選び方・手段の入口']])
 TH={r['ID']:r for _,r in units.iterrows()}
 GROW={r['ID']:s(r['判定']) for _,r in P['CEPの伸び'].iterrows()}

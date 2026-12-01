@@ -1,11 +1,15 @@
 # 共通企画ブリーフ（12項目）を作る
-# 使い方: python brief.py ペルソナCEP.xlsx 基本DB.xlsx 設定フォルダ 出力.xlsx スキルの版
+# 使い方: python brief.py ペルソナCEP.xlsx 基本DB.xlsx 設定フォルダ 出力.xlsx スキルの版 [--case 案件フォルダ]
+# テーマの属性表 <案件>/attrs/theme_p2_YYYYMMDD.tsv（theme_id・テーマ名・テーマの種類・規模。lmkit/attrs.py、列は attrs_schema/R1.tsv）も書く。
+#   案件フォルダは --case、なければ出力が p2/ にあればその上。どちらでもなければ書かない（下流は Excel から読む）
 # 設定：brief_text.tsv（ID 検索ニーズ インサイト仮説 根拠 提供情報の候補 期待する変化 [状態]）。なければClaudeが書く列は「未記入」で出る
 # 検査に通らないときは何も書き込まずに止まる（終了コード1）
 import sys, os, re, datetime, unicodedata, pandas as pd, openpyxl
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); from common import read_db
 from openpyxl.styles import Font, Alignment, PatternFill
-pf,dbf,C,outf,ver=sys.argv[1:6]
+ARGV=sys.argv[1:]; CASE=None
+if '--case' in ARGV: i=ARGV.index('--case'); CASE=ARGV[i+1]; del ARGV[i:i+2]
+pf,dbf,C,outf,ver=ARGV[0:5]
 V='検索数（直近3ヶ月平均）'; MINPATH=10
 N=lambda s: re.sub(r'\s+','',unicodedata.normalize('NFKC',str(s)).lower())
 X=pd.read_excel(pf,sheet_name=None); D=read_db(dbf,sheet_name=['基本DB','基本情報','ブランド辞書'])
@@ -182,3 +186,9 @@ sheet('引き継ぎ情報',meta_sheet,[20,100]); sheet('ブリーフ（縦）',L
 sheet('ブリーフ一覧',W,[7,12,14,12]+[50]*12+[24,50,40,8]); sheet('定義',defs,[22,100]); sheet('検算',chk,[22,100])
 wb.save(outf)
 print(chk.to_string(index=False)); [print('警告：',w) for w in warn]; print('ok',outf)
+# テーマの属性表（attrs/theme_p2）：下流（施策機会DB・戦略判断・LINE）はテーマIDで引く
+import attrs
+case=CASE or attrs.case_of(outf)
+if case:
+    print('属性表：'+attrs.write(case,'theme','p2',[{'theme_id':r['ID'],'テーマ名':r['名前'],'テーマの種類':r['種別'],'規模':r['規模（月の検索回数の推計）']} for _,r in W.iterrows()]))
+else: print('属性表：案件フォルダがわからないので書かない（--case で指定する）')
