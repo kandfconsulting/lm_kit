@@ -122,7 +122,7 @@ pre{background:var(--tint);border-radius:10px;padding:14px;font-size:13px;overfl
 <section class="band"><div class="wrap">
 <h2>別の軸で確かめる</h2>
 <p class="lead">今の束ね方を、自社の武器と変化の段階から見直します。重なっている所と抜けている所を下にまとめています。</p>
-<div class="seg" role="group" aria-label="見る軸"><button id="ax-theme" data-ax="theme" aria-pressed="false">テーマ</button><button id="ax-weapon" data-ax="weapon" aria-pressed="true">武器</button><button id="ax-stage" data-ax="stage" aria-pressed="false">段階</button></div>
+<div class="seg" role="group" aria-label="見る軸"><button id="ax-theme" data-ax="theme" aria-pressed="false">テーマ</button><button id="ax-weapon" data-ax="weapon" aria-pressed="true">武器</button><button id="ax-stage" data-ax="stage" aria-pressed="false">段階</button>__V2_BTN__</div>
 <p class="small" id="axnote"></p>
 <div class="scroll"><table id="mx"></table></div>
 <div class="fnd" id="fnd"></div>
@@ -285,8 +285,8 @@ function strats(){
 }
 
 function tsv(){
-  const head = ['theme_id','テーマ','区分','戦略番号','戦略名','順番','推奨区分','推奨から変更','理由','状態'];
-  const rows = D.themes.map(t => { const z = S.cls[t.id]==='重点' ? S.st[t.id] : ''; const same = S.cls[t.id]===R.cls[t.id]&&S.st[t.id]===R.st[t.id]&&D.decided; return [t.id, t.name, S.cls[t.id], z, z ? S.names[z] : '', z ? S.order[z] : '', t.rec, (S.cls[t.id]!==t.rec) ? 'はい' : '', same ? (t.reason||'') : '', same ? (t.state||'') : '案']; });
+  const head = ['theme_id','テーマ','区分','戦略番号','戦略名','順番','推奨区分','推奨から変更','理由','状態']__V2_TSVH__;
+  const rows = D.themes.map(t => { const z = S.cls[t.id]==='重点' ? S.st[t.id] : ''; const same = S.cls[t.id]===R.cls[t.id]&&S.st[t.id]===R.st[t.id]&&D.decided; return [t.id, t.name, S.cls[t.id], z, z ? S.names[z] : '', z ? S.order[z] : '', t.rec, (S.cls[t.id]!==t.rec) ? 'はい' : '', same ? (t.reason||'') : '', same ? (t.state||'') : '案']__V2_TSVR__; });
   document.getElementById('tsv').textContent = [head, ...rows].map(r => r.join('\t')).join('\n');
 }
 
@@ -306,7 +306,7 @@ function axes(){
   const head = `<thead><tr><th></th>${live.map(s => `<th>戦略${s.no}<div class="small">${esc(S.names[s.no])}</div></th>`).join('')}<th>重点外のテーマ</th></tr></thead>`;
   const F = [];
   let rows = '', note = '';
-  if (AX === 'theme') {
+  __V2_AXES__if (AX === 'theme') {
     note = '今の束ね方そのもの。各戦略に入れたテーマと月間検索数。';
     rows = `<tr><th>テーマ</th>${live.map(s => `<td class="cell">${tsOf(s.no).map(t => `<div>${esc(t.name)} <span class="small">${fmt(t.size)}</span></div>`).join('')}</td>`).join('')}<td class="cell">${off.map(t => `<div class="small">${esc(t.name)}（${esc(S.cls[t.id])}）</div>`).join('')}</td></tr>`;
     F.push(`重点の${live.length}つの戦略に、${D.themes.filter(t => S.cls[t.id]==='重点').length}テーマが入っています。武器・段階の表示で、重なりと抜けを確かめてください。`);
@@ -320,7 +320,7 @@ function axes(){
       if (used > 1 && !COMMON.includes(w)) F.push(`<b>重なり</b>　「${esc(w)}」を${used}つの戦略で使っています（${cells.flatMap(c => c.map(t => t.name)).map(esc).join('・')}）。訴求の言い方をそろえるか、どちらかを主にしてください。`);
       if (!used && offs.length && !sameOnly(w)) F.push(`<b>使っていない武器</b>　「${esc(w)}」は重点外のテーマ（${offs.map(t => esc(t.name)).join('・')}）にしかありません。重点の戦略で使えないか確かめてください。`);
     });
-    const blank = live.map(s => tsOf(s.no).filter(t => (t.weapons||[]).some(x => x.w===COMMON[0])).length);
+    __V2_GUARD__const blank = live.map(s => tsOf(s.no).filter(t => (t.weapons||[]).some(x => x.w===COMMON[0])).length);
     live.forEach((s,i) => { if (!blank[i] && !tsOf(s.no).some(t => (t.diff||[]).length)) F.push(`<b>武器なし</b>　戦略${s.no}のテーマには差別化の候補も共通の空白もありません。`); });
   } else {
     note = `行＝工程06の変化の型。セル＝主な施策機会（テーマ規模の${D.lowp}以上と、判断4で割り当てたもの）の月間検索数。施策機会どうしでKWが重なるため、足し合わせない。`;
@@ -365,7 +365,7 @@ function addt(){
 function pdt(){
   const P = D.product||[];
   document.getElementById('pfile').textContent = D.product_file ? `ファイル：${D.product_file}` : '';
-  document.getElementById('pdt').innerHTML = P.length ? `<thead><tr><th>テーマ</th><th>条件</th><th>種類</th><th>比較の区分</th><th>分類</th><th style="white-space:nowrap">弱み</th><th>理由</th></tr></thead><tbody>${P.map(r => `<tr><td data-l="テーマ"><b>${esc(r['テーマ'])}</b><div class="small">${esc(r['theme_id'])}・今の区分 ${esc(r['テーマの区分'])}${r['施策機会（O5）'] ? '・' + esc(r['施策機会（O5）']) : ''}</div></td><td data-l="条件">${esc(r['条件'])}<div class="small">${esc(r['条件ID'])}</div></td><td data-l="種類">${esc(r['種類'])}</td><td data-l="比較の区分">${esc(r['比較の区分'])}</td><td data-l="分類">${esc(r['基本フローの分類'])}</td><td data-l="弱み">${esc(r['商品課題（弱み）']||'－')}</td><td data-l="理由" class="small">${esc(r['理由'])}</td></tr>`).join('')}</tbody>` : '<tbody><tr><td>商品企画に渡す条件はありません。</td></tr></tbody>';
+  document.getElementById('pdt').innerHTML = P.length ? `<thead><tr><th>テーマ</th><th>条件</th>__V2_PDTH__<th>種類</th><th>比較の区分</th><th>分類</th><th style="white-space:nowrap">弱み</th><th>理由</th></tr></thead><tbody>${P.map(r => `<tr><td data-l="テーマ"><b>${esc(r['テーマ'])}</b><div class="small">${esc(r['theme_id'])}・今の区分 ${esc(r['テーマの区分'])}${r['施策機会（O5）'] ? '・' + esc(r['施策機会（O5）']) : ''}</div></td><td data-l="条件">${esc(r['条件'])}<div class="small">${esc(r['条件ID'])}</div></td>__V2_PDTD__<td data-l="種類">${esc(r['種類'])}</td><td data-l="比較の区分">${esc(r['比較の区分'])}</td><td data-l="分類">${esc(r['基本フローの分類'])}</td><td data-l="弱み">${esc(r['商品課題（弱み）']||'－')}</td><td data-l="理由" class="small">${esc(r['理由'])}</td></tr>`).join('')}</tbody>` : '<tbody><tr><td>商品企画に渡す条件はありません。</td></tr></tbody>';
 }
 function all(){ figs(); draw(); table(); strats(); axes(); asg(); tsv(); save(); }
 document.addEventListener('change', e => {

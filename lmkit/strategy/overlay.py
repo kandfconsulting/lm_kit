@@ -8,12 +8,21 @@ assign.py と sheet.py が使う。単体で動かすと重ねた結果の要約
   「状態」は 案／確定。空・列なしは案として扱い、シートに「案」の印を出す（方針9）。
 - 商品企画に渡す条件：分類が商品課題の条件と、商品課題（弱み）の印の条件（方針6）。sheet.py がファイルに出す。
 - add の行は、対象のテーマ・施策機会・条件に印（add_id）を付ける。price の行が要確認の価格条件を対象にしていれば、その条件は確認済みとして扱う。
-- 区分・戦略は ④ strategies_*.tsv（最新）があればそれを使い、推奨区分はルールの結果。なければ推奨区分だけ。"""
+- 区分・戦略は ④ strategies_*.tsv（最新）があればそれを使い、推奨区分はルールの結果。なければ推奨区分だけ。
+- 版2（②に "v2" があるとき。改訂2 W2-R3）：条件の区分（必須寄り／優先寄り／不明）で次を変える。区分が不明の条件は前の版と同じ扱い。
+  - 推奨：必須の×（分類が商品課題で区分が必須寄り）があれば商品課題。商品課題の条件が優先寄りだけなら、それを除いて重点・維持を決め、
+    「商品課題の印」を付ける（商品課題の条件に不明が1つでもあれば前の版と同じく商品課題）。
+  - 武器は必須寄りでない条件に限る。必須寄りの条件（同質・差別化の候補・共通の空白）は「守る（出場条件）」にまとめ、武器・重なりの警告に入れない。
+  - テーマの主なセグメント・タイプは strategies_*.tsv の「主なセグメント」「タイプ」（人が確定）。空・列なしなら属性表の値（案）。
+  - 商品企画に渡す条件に「区分」を足し、必須の×を上に並べる。"""
 import sys, os, math, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from layers import latest, read_tsv, rules, rv, merged_add, conf, load_json, split, STAGE
 
 KEEP = {"差別化の候補", "同質", "共通の空白"}
+must = lambda c: str(c.get("tier", "")).startswith("必須")
+pri = lambda c: str(c.get("tier", "")).startswith("優先")
+issue = lambda c: str(c["cls"]).startswith("商品課題")
 STATES = ("案", "確定")
 
 
@@ -48,6 +57,7 @@ def build(case):
     if not base_p:
         raise SystemExit("②抜き出しがない。先に extract.py を動かす")
     B = load_json(base_p)
+    v2 = bool(B.get("v2"))
     R, warn = rules(case)
     A = merged_add(case)
     warn = A["warnings"] + warn
@@ -90,15 +100,27 @@ def build(case):
             x["blank"] = sum(c["compare"] == "共通の空白" for c in conds)
             issues = [c["text"] for c in conds if c["cls"] == "商品課題"]
             actionable = n.get("すぐ打てる", 0) + n.get("差別化の余地", 0) > 0
-            if (t["id"] in top or t["judge"] == grow_word) and actionable and n.get("商品課題", 0) == 0:
+            blocking = n.get("商品課題", 0) > 0
+            if v2:   # 版2：優先寄りだけの商品課題は推奨を止めず、印にする
+                ic = [c for c in conds if issue(c)]
+                x["kadai_mark"] = [c["text"] for c in ic if pri(c)] if ic and all(pri(c) for c in ic) else []
+                x["kadai_must"] = [c["text"] for c in ic if must(c)]
+                blocking = bool(ic) and not x["kadai_mark"]
+            if (t["id"] in top or t["judge"] == grow_word) and actionable and not blocking:
                 x.update(rec="重点", why=("検索数が上位" if t["id"] in top else "") + (f"・伸びが{grow_word}" if t["judge"] == grow_word else ""))
-            elif n.get("商品課題", 0) > 0:
-                x.update(rec="商品課題", why="今の商品では応えられない条件がある：" + "／".join(issues))
+            elif blocking:
+                x.update(rec="商品課題", why=("必須の条件に今の商品で応えられない：" + "／".join(x["kadai_must"]) if v2 and x["kadai_must"]
+                                             else "今の商品では応えられない条件がある：" + "／".join(issues)))
             else:
                 x.update(rec="維持", why="規模が小さく伸びも縮小・並み。今のLPで受けている条件を守る")
+            if v2 and x["kadai_mark"]:
+                x["why"] = (x["why"] or "") + "（商品課題の印：優先の条件 " + "／".join(x["kadai_mark"]) + "）"
             for c in conds:
                 if c["compare"] not in KEEP or c["cls"] == "商品課題":
                     continue  # 商品で応えられない条件は武器にしない
+                if v2 and must(c):   # 版2：必須の条件は武器にせず「守る（出場条件）」へ
+                    x.setdefault("guard", []).append(dict(c=c["text"], k=c["compare"], cond=c["id"]))
+                    continue
                 w, how = weapon_of(c, W, R)
                 if not w:
                     w = c["text"]; unmapped.add(c["id"])
@@ -122,7 +144,11 @@ def build(case):
         x["note_state"] = state_of(tt, f"theme_text.tsv の {t['id']}", warn) if tt else ""
         for o in ops:
             x["opps"].append(dict(id=o["id"], type=o["type"], size=o["size"], apt=o["apt"], fit=o["fit"],
-                                  adds=[r["add_id"] for r in by_target.get(o["id"], [])]))
+                                  adds=[r["add_id"] for r in by_target.get(o["id"], [])], **({"seg": o.get("seg", "SEG00")} if v2 else {})))
+        if v2:
+            x.setdefault("guard", []); x.setdefault("kadai_mark", [])
+            x["seg_main"], x["type_main"] = t.get("seg_main", "SEG00:1"), t.get("type_main", "")
+            x["seg_set"] = False
         ids = {t["id"]} | {c["id"] for c in conds}
         x["adds"] = sorted({r["add_id"] for i in ids for r in by_target.get(i, [])})
         themes.append(x)
@@ -141,7 +167,10 @@ def build(case):
                 why.append(f"競合が自社より上（比較の区分＝弱み・種類＝{c['kind']}）。訴求・後押しでは解決しない")
             if why:
                 product.append(dict(theme=t["id"], tname=t["name"], cond=c["id"], text=c["text"], kind=c["kind"],
-                                    compare=c["compare"], cls=c["cls"], weak="○" if c.get("weak") else "", o5="・".join(o5), why="／".join(why)))
+                                    compare=c["compare"], cls=c["cls"], weak="○" if c.get("weak") else "", o5="・".join(o5), why="／".join(why),
+                                    **({"tier": c.get("tier", "不明")} if v2 else {})))
+    if v2:   # 必須の×（必須寄りで分類が商品課題）を上に。ほかは元の順
+        product.sort(key=lambda p: not (str(p["tier"]).startswith("必須") and str(p["cls"]).startswith("商品課題")))
 
     # ④ 判断
     st_p = latest(case, "strategy/strategies_*.tsv")
@@ -157,10 +186,18 @@ def build(case):
                 continue
             x["cls"], x["st"] = r["区分"], (r["戦略番号"] if r["区分"] == "重点" else "")
             x["reason"] = r.get("理由", "")
+            if v2 and ((r.get("主なセグメント") or "").strip() or (r.get("タイプ") or "").strip()):
+                x["seg_main"] = (r.get("主なセグメント") or "").strip() or x["seg_main"]
+                x["type_main"] = (r.get("タイプ") or "").strip() or x["type_main"]
+                x["seg_set"] = True
             if (r.get("推奨から変更") == "はい" or r["区分"] != x["rec"]) and not x["reason"]:
                 warn.append(f"{os.path.basename(st_p)} の {x['id']}：推奨から変えた行の「理由」が空")
             if r.get("推奨区分") and r["推奨区分"] != x["rec"]:
                 warn.append(f"{x['id']}：TSVの推奨区分「{r['推奨区分']}」と今のルールの結果「{x['rec']}」が違う")
+        if v2:
+            nos = [x["id"] for x in themes if x.get("cls") == "重点" and not x.get("seg_set")]
+            if nos:
+                warn.append(f"{os.path.basename(st_p)}：重点の {'・'.join(nos)} の「主なセグメント」「タイプ」が空（属性表の値を案として使った。人が確かめて書く）")
         seen = {}
         for r in rows.values():
             if r["区分"] == "重点" and r["戦略番号"]:
@@ -186,7 +223,8 @@ def build(case):
                 src=B["sources"], all_cagr=B["all_cagr"], themes=themes, strategies=strategies, weapons=worder, winfo=winfo,
                 product=product, weak_known=any("weak" in c for t in B["themes"] for c in t["conditions"]),
                 rules={k: v for k, v in R.items()}, rule_note=dict(top_n=top_n, matched=len(matched), grow=grow_word),
-                add=A, say=say, page=C["page"], warnings=warn)
+                add=A, say=say, page=C["page"], warnings=warn,
+                **(dict(v2=True, segments=B.get("segments", [])) if v2 else {}))
 
 
 if __name__ == "__main__":
