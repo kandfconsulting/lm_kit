@@ -18,7 +18,16 @@
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.01e の版（正本）
+## 2026.12.01f の版（正本）
+方針監査 改訂2 波1（計画：プロジェクトの claude/方針監査_直しの計画.md の「改訂2の進め方」2〜4。共通の部品で、方針・監査の行には当たらない）。作業票 W1-A・W1-B・W1-C をまとめた。
+- W1-A 比べるスクリプト：lmkit/tools/regress.py と tools/README.md を足した。試行案件を2つの kit で P1〜LINE・遷移マップまで動かし（案件は写して使い、LMKIT_DATE・PYTHONHASHSEED を固定）、工程ごとの時間・出力・違い（xlsx はセルの値、json・tsv・md は中身、html は埋め込んだデータとそれ以外の行。場所・版・日付だけの違いは同じとみなす）を1本の md にする。まとめのときに、属性表（attrs/*.tsv）は片方だけにあっても違いに数えないようにした（中身の違いは数える）。
+- W1-B 規模の設定：lmkit/scale.py（get・report・preset）と既定値の表 lmkit/scale/R1〜R5.tsv・README.md を足した。案件の scale.tsv（プリセット 速い／標準／詳細＋上書き）。標準は今の値。各工程へのつなぎ込みは波2・3（どの工程もまだ読まない）。
+- W1-C 属性表：lmkit/attrs.py（write・load・get・overlay）と lmkit/attrs_schema/R1〜R5.tsv を足した。作り手：usp_match/flow4.py が attrs/cond_p3（条件の7列）、common_brief/brief.py が attrs/theme_p2（テーマ名・種類・規模）を書く（--case、なければ p3/・p2/ の上）。読み手：opportunity/opp.py（--case を任意で足した）・strategy/extract.py・channel/line/line_pre.py は、属性表があれば条件の属性とテーマの名前・種別・規模をそこから読み、なければ今までどおり Excel から読む。手順書 usp_match/docs/U5-U6.md・common_brief/docs/B1-B4.md・docs/戦略判断_仕様.md・channel/line/docs/前段.md・channel/sem/docs/前段.md に1行ずつ。
+- 既存案件：止まらない。flow4.py・brief.py を案件の p3/・p2/ で動かすと attrs/ に TSV が1本ずつ増え、下流はそれを読む（中身は Excel と同じ値）。attrs/ がなければ前の版と同じ動き。
+- 確かめたこと：試行案件（施策まで通っている案件）で、2026.12.01e とこの版を regress.py で全10工程比べ、全工程「同じ」（違いは新しい属性表 theme_p2・cond_p3 が新の側にだけあることだけ。基本DB・ペルソナCEP・共通ブリーフ・照合・施策機会DB・戦略判断・検索広告の前段・後段・LINE の前段・後段・遷移マップは同じ）。全体 約108秒（pandas 2.3.3）。作業票ごとの確かめ（同じ kit で全工程同じ、2026.12.01d／e の戦略判断の違いが e の確かめと一致、scale の標準＝今の値と止まる値、属性表の値を変えると下流が変わる・消すと Excel から読む・同じ列を2工程が作るとエラー）は各作業票の報告（lm-cases の work/方針監査_改訂2/報告/）。
+- 動かす環境：pandas 3.0.6 では extract.py・sem_pre.py・line_pre.py・opp.py・sem_post.py が止まる報告がある（3.0.5 では止まらない）。pandas 2 系か 3.0.5 で動かす。
+
+## 2026.12.01e の版
 方針監査 版1・戦略判断（計画：プロジェクトの claude/方針監査_直しの計画.md の版1、監査：claude/方針監査.md の戦略判断）。
 - 方針2の行（「武器の名前と説明は weapons.tsv にClaudeが書き、言い方は add/wording に人が書く。どちらも検索語・ブリーフの語に結び付ける列がなく、事業者側の言い回しが施策（07）にそのまま届く」）：
   - weapons.tsv に「消費者の言葉」列（代表KW・ブリーフ06/07の項目、「／」区切り）。空の武器は overlay.py が警告し、シートの別の軸（武器）の行に言葉（空なら「未記入」）を出す。

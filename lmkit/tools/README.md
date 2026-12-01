@@ -46,6 +46,8 @@ python3 -I lmkit/tools/regress.py <案件フォルダ> --old <kitのlmkit> --new
 | html | 埋め込んだデータ（`const D = …;` など JSON として読める値。base64 の xlsx は中身のセル）と、それ以外のテキストの行 |
 | その他 | バイト |
 
+属性表（attrs/*.tsv、lmkit/attrs.py）は、旧・新の両方にあれば行を比べ、片方だけにあるときは「属性表・新だけ／旧だけ」と出して違いには数えない（列を足す版で毎回「違う」にならないように）。
+
 値が違っても、次の置き換えで同じになれば「同じ」とみなし、種類ごとに数えて報告に出す：作業フォルダ・kit の場所 → kit の版（VERSION の文字と YYYY.MM.DD 形）→ 日付（YYYYMMDD・YYYY-MM-DD・時刻など）。
 
 ### 報告

@@ -13,6 +13,8 @@
 - 出力：工程の前後で作業フォルダのファイルを比べ、増えた・変わったファイルを出力とする。旧と新で同じ相対パスどうしを比べる。
 - 比べ方：xlsx はシートごと・セルの値（書式は見ない）、json・tsv・md・csv は中身、html は埋め込んだデータ（const D = …; など）と
   それ以外のテキスト。作業フォルダ・kit の場所、kit の版、日付の文字だけの違いは「同じ」とみなし、違いの種類を分けて数える。
+- 属性表（作業フォルダの attrs/*.tsv）は、旧・新の両方にあれば中身（行）を比べ、片方だけにあるときは「属性表・新だけ」などと出して
+  違いには数えない（属性表の列を足す版のたびに「違う」にならないように。中身の違いは数える）。
 - 終了コード：0＝全工程同じ、1＝違いがある（または片方だけ失敗）、2＝使い方の誤り。
 工程の命令の一覧と使い方は lmkit/tools/README.md。
 """
@@ -568,10 +570,11 @@ def main():
         if not ro["skip"] and not rn["skip"]:
             for rel in sorted(set(ro["outputs"]) | set(rn["outputs"])):
                 pa, pb = os.path.join(side["old"]["W"], rel), os.path.join(side["new"]["W"], rel)
+                attr = rel.startswith("attrs" + os.sep) and rel.endswith(".tsv")   # 属性表：片方だけは違いに数えない
                 if rel not in ro["outputs"] or not os.path.exists(pa):
-                    files.append((rel, f"新だけ{size_of(pb)}", None)); continue
+                    files.append((rel, f"{'属性表・' if attr else ''}新だけ{size_of(pb)}", None)); continue
                 if rel not in rn["outputs"] or not os.path.exists(pb):
-                    files.append((rel, f"旧だけ{size_of(pa)}", None)); continue
+                    files.append((rel, f"{'属性表・' if attr else ''}旧だけ{size_of(pa)}", None)); continue
                 try:
                     files.append((rel,) + compare(pa, pb, norm, a.cells))
                 except Exception as e:
@@ -616,7 +619,7 @@ def step_status(r):
         return f"違う（終了コード 旧 {codes_o}／新 {codes_n}）"
     if not r["files"]:
         return "失敗（出力なし）" if o["failed"] else "同じ（出力なし）"
-    if any(f[1] != "同じ" and not f[1].startswith("同じ（") for f in r["files"]):
+    if any(f[1] != "同じ" and not f[1].startswith(("同じ（", "属性表・")) for f in r["files"]):
         return "違う"
     tail = "（どちらも終了コード≠0）" if o["failed"] else ""
     return "同じ" + tail
