@@ -10,4 +10,5 @@ ListeningMindを使ったマーケティング施策の基本フロー（プロ�
 
 - 版：lmkit/VERSION と、版ごとのブランチ release/v<版>。変更履歴は lmkit/README.md。
 - 使い方と直し方：CLAUDE.md。
+- 判断の基準：docs/基本方針_選ばれる理由の設計原理.md と、その追記の docs/定義_購買セグメントと選び方のタイプ.md。
 - 案件データは別リポジトリ（非公開）に置く。
