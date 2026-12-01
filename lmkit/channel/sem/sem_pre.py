@@ -266,7 +266,7 @@ def judge_st(r):
 RANK0 = {'採用候補': 0, '慎重（テスト）': 1, '保留': 2, '除外候補': 3}
 # 版2：競合キャンペーン：その競合への差別化（自社が上）・弱み（競合が上）の件数（照合の比較シート）。弱みだけなら慎重（テスト）
 GR3 = {'○': 3, '△': 2, '×': 1}
-CMPX = pd.read_excel(USP, sheet_name='比較').fillna('') if V2 else pd.DataFrame()
+CMPX = pd.read_excel(USP, sheet_name='比較').fillna('')   # 方針6。区分によらない（2026-12-01 波2のまとめで決定）
 def rival(b):
     hit = [c for c in CMPX.columns if c not in ('自社',) and norm(c) and (norm(c) in norm(b) or norm(b) in norm(c))] if len(CMPX) and b else []
     if not hit: return None
@@ -275,7 +275,7 @@ def rival(b):
 RIV = {}
 def judge_v2(r):
     a, why = judge_st(r)
-    if V2 and r['キャンペーン'] == '競合':
+    if r['キャンペーン'] == '競合':
         b = sp(r['競合ブランド'])[0] if r['競合ブランド'] else ''
         if b not in RIV: RIV[b] = rival(b)
         x = RIV[b]
@@ -337,10 +337,10 @@ for gid, g in A.groupby('広告グループ候補ID'):
         G[-1]['主軸の訴求'] = '／'.join(dict.fromkeys(k for k in refs if any(c in mains for c in sp(APD.at[k, '根拠の条件ID']))))
         G[-1]['守るの訴求'] = '／'.join(dict.fromkeys(k for k in refs if kubs(k) and all(v == '必須寄り' for v in kubs(k))))
         G[-1]['タイプの訴求'] = '／'.join(dict.fromkeys(f"{t}:{k}" for k in refs for c in sp(APD.at[k, '根拠の条件ID']) for t in ckub(c)[1].split('・') if t))
-        bb = sp(g['競合ブランド'].iloc[0])[0] if camp == '競合' and g['競合ブランド'].iloc[0] else ''
-        x_ = RIV.get(bb) if bb else None
-        G[-1]['この競合への差別化・弱み'] = (f"差別化 {x_[0]}・弱み {x_[1]}（照合の{x_[2]}）" if x_ else '照合にない競合') if camp == '競合' and bb else ''
-        G[-1]['弱みだけの競合'] = '○' if x_ and x_[0] == 0 and x_[1] > 0 else ''
+    bb = sp(g['競合ブランド'].iloc[0])[0] if camp == '競合' and g['競合ブランド'].iloc[0] else ''   # 競合への差別化・弱み（方針6。区分によらない）
+    x_ = RIV.get(bb) if bb else None
+    G[-1]['この競合への差別化・弱み'] = (f"差別化 {x_[0]}・弱み {x_[1]}（照合の{x_[2]}）" if x_ else '照合にない競合') if camp == '競合' and bb else ''
+    G[-1]['弱みだけの競合'] = '○' if x_ and x_[0] == 0 and x_[1] > 0 else ''
     if STRAT:
         G[-1]['戦略番号'] = '／'.join(dict.fromkeys(SR[x]['戦略番号'] for x in oids if x in SR))
         G[-1]['戦略の役割'] = '／'.join(f"{x}：{SR[x]['役割']}" for x in oids if x in SR) or ('—（指名・競合）' if camp != '一般' else '割当なし')
