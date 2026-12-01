@@ -6,3 +6,12 @@ cond	比較の区分	p3	波1	差別化の候補／一部と差／同質／弱み
 cond	基本フローの分類	p3	波1	守る／すぐ打てる／商品課題／要確認	空	U5 の4分類。作る：usp_match/flow4.py（照合の「比較」の列）
 cond	差別化の余地	p3	波1	○／空	空	競合に○がない条件（差別化の候補・共通の空白）に○。作る：usp_match/flow4.py（照合の「比較」の列）
 cond	商品課題（弱み）	p3	波1	○／空	空	比較の区分が弱みで種類が情報以外（実体）の条件に○。作る：usp_match/flow4.py（照合の「比較」の列）
+cond	区分	p3	版2	必須寄り／優先寄り／不明	区分＝不明	条件の区分（推定）。conditions.tsv の「区分の元」で属性表 crit_p2 の区分を引く（usp_match/match.py）。作る：usp_match/flow4.py
+cond	区分の確度	p3	版2	高／中／低	空	区分の確度（crit_p2 の確度）。作る：usp_match/flow4.py
+cond	区分の元	p3	版2	区分ID	空	区分を引いた共通ブリーフ13の区分ID（{theme_id}-B13-{連番}）。空＝区分を付けていない（不明）。作る：usp_match/flow4.py
+cond	セグメント	p3	版2	セグメントID	セグメント＝SEG00	その条件が当てはまる購買セグメント。conditions.tsv の「セグメント」、空なら区分の元のセグメント、それもなければ SEG00（共通）。作る：usp_match/flow4.py
+cond	対象のタイプ	p3	版2	タイプIDを「・」区切り	空	その条件を根拠にした訴求（axes.tsv の「対象のタイプ」）の選び方のタイプ。作る：usp_match/flow4.py
+opp	theme_id	p4	版2	テーマID	空	施策機会のテーマ。作る：opportunity/opp.py build
+opp	変化の型	p4	版2	O1〜O5	空	変化の型（O1認知／O2理解・不安の解消／O3比較で選ばれる／O4購入の後押し／O5商品の改善）。作る：opportunity/opp.py build
+opp	セグメント	p4	版2	セグメントID	セグメント＝SEG00	施策機会の購買セグメント。共通以外のときだけ施策機会IDが {theme_id}-{セグメントID}-{型}。作る：opportunity/opp.py build
+opp	主軸の条件	p4	版2	条件IDを「・」区切り	空	訴求の主軸にできる条件＝区分が優先寄りで自社○の条件（施策機会の条件のうち）。作る：opportunity/opp.py build

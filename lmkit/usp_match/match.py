@@ -1,11 +1,20 @@
 # CEP・選び方ごとの照合とUSP・訴求（訴求の型＝一般的な訴求軸と、訴求ポイント）（lm-usp-match）
-# 使い方: python3 match.py 商品DB.xlsx 共通ブリーフ.xlsx 記入フォルダ 出力.xlsx
+# 使い方: python3 match.py 商品DB.xlsx 共通ブリーフ.xlsx 記入フォルダ 出力.xlsx [--case 案件フォルダ]
 # 記入フォルダ: conditions.tsv（条件）／judgments.tsv（判定）／axes.tsv（訴求：訴求の型と訴求ポイント）。axes.tsvが無ければ判定までで止めて集計だけ出す
+# 版2（購買セグメントと選び方のタイプ）：conditions.tsv の任意の列「区分の元」（共通ブリーフ13の区分ID）と「セグメント」（空＝共通 SEG00）。
+#   区分・確度は属性表 crit_p2（lmkit/attrs.py）から引く。axes.tsv の任意の列「対象のタイプ」（TYPのIDを「・」区切り。属性表 seg_p2 にあるもの）。
+#   どちらの列もなければ（区分がすべて不明・共通）、出力は前の版と同じ。案件フォルダは --case、なければ出力が p3/ にあればその上
 import sys, os, re, datetime
 import pandas as pd, openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
-dbf, brf, wd, outf = sys.argv[1:5]
+ARGV = sys.argv[1:]; CASE = None
+if '--case' in ARGV: _i = ARGV.index('--case'); CASE = ARGV[_i + 1]; del ARGV[_i:_i + 2]
+dbf, brf, wd, outf = ARGV[0:4]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); import attrs, scale
+CASE = CASE or attrs.case_of(outf)
+AT = attrs.load(CASE) if CASE and attrs.has(CASE) else None
+SEG0 = 'SEG00'
 X = pd.read_excel(dbf, sheet_name=None)
 for k in ['提供単位', '特徴', 'LP', '訴求コピー', '価格', '表現の制約', '比較項目辞書', '引き継ぎ情報']:
     if k not in X: sys.exit(f'商品DBに「{k}」シートがない')
@@ -36,6 +45,24 @@ for _, k in K.iterrows():
     if not re.fullmatch(r'(0[5-9]|1[0-2])(／(0[5-9]|1[0-2]))*', k['根拠']): errs.append(f"{k['条件ID']}：根拠はブリーフの項目番号（05〜12、「／」区切り）")
     if any(b in k['条件'] for b in brand_p.values() if isinstance(b, str)): errs.append(f"{k['条件ID']}：条件にブランド名がある")
 themes = list(dict.fromkeys(K['テーマID']))
+# ---------- 版2：区分（共通ブリーフ13＝属性表 crit_p2）とセグメント ----------
+HASK = '区分の元' in K.columns or 'セグメント' in K.columns   # 版2の列があるときだけ比較・条件に区分の列を出す
+for c in ['区分の元', 'セグメント']:
+    if c not in K: K[c] = ''
+CRIT = AT.get('crit', {}) if AT else {}; SEGS = AT.get('seg', {}) if AT else {}
+for _, k in K.iterrows():
+    if k['区分の元']:
+        if not CRIT: errs.append(f"{k['条件ID']}：区分の元 {k['区分の元']} を引く属性表 crit_p2 がない（プロセス2を版2で作り直す）")
+        elif k['区分の元'] not in CRIT: errs.append(f"{k['条件ID']}：区分の元 {k['区分の元']} が属性表 crit_p2 にない")
+        elif CRIT[k['区分の元']].get('theme_id') != k['テーマID']: errs.append(f"{k['条件ID']}：区分の元 {k['区分の元']} は別のテーマ（{CRIT[k['区分の元']].get('theme_id')}）の区分")
+    sg = k['セグメント'] or (CRIT.get(k['区分の元'], {}).get('セグメント', '') if k['区分の元'] else '')
+    if sg and sg != SEG0:
+        if sg not in SEGS or SEGS[sg].get('層') != 'セグメント': errs.append(f"{k['条件ID']}：セグメント {sg} が属性表 seg_p2 の購買セグメントにない")
+        elif SEGS[sg].get('下限未満') == '○': warns.append(f"{k['条件ID']}：セグメント {sg} は下限未満（共通の中の印）。分けて照合するかを確かめる")
+def kubun(k):
+    r = CRIT.get(k.get('区分の元', '')) if k.get('区分の元') else None
+    sg = k.get('セグメント') or (r.get('セグメント', '') if r else '') or SEG0
+    return (r.get('区分') or '不明', r.get('確度', ''), sg) if r else ('不明', '', sg)
 
 # ---------- 共通の条件（価格・実績・オファー）：比較検討の多いテーマに自動で足し、判定もスクリプトで付ける ----------
 CMP_MIN = float(os.environ.get('CMP_MIN', 40))   # ② ジャーニーの比較検討の割合（%）がこれ以上のテーマに足す
@@ -53,7 +80,7 @@ COMMON = ('価格', '実績', 'オファー')
 
 
 # ---------- 判定の検査 ----------
-K = pd.concat([K, pd.DataFrame(auto_k)], ignore_index=True) if auto_k else K
+K = pd.concat([K, pd.DataFrame(auto_k)], ignore_index=True).fillna('') if auto_k else K
 kmap = K.set_index('条件ID').to_dict('index')
 def has_feat(u, i):
     return (u, i) in feat or (prod_u.get(u), i) in feat
@@ -178,6 +205,8 @@ for cid, k in kmap.items():
     row = dict(テーマID=k['テーマID'], テーマ名=tname[k['テーマID']], 条件ID=cid, 条件=k['条件'], 種類=k['種類'], 項目ID=k['項目ID'], 自社=o)
     for p in rivals: row[brand_p[p]] = pb[p]
     row.update(比較の区分=cls, 差がつく相手='・'.join(below) if o != '不明' else '', 上回る相手='・'.join(above), 不明の相手='・'.join(brand_p[p] for p in rivals if pb[p] == '不明'), 自社LPの扱い=lpbest, 受けているLP=lpok, LP対応=lpfit)
+    if HASK:   # 版2：区分（必須寄り／優先寄り／不明）・確度・区分の元・セグメント
+        kb_, kc_, ks_ = kubun(k); row.update(区分=kb_, 区分の確度=kc_, 区分の元=k.get('区分の元', ''), セグメント=ks_)
     comp.append(row)
 CP = pd.DataFrame(comp)
 
@@ -191,6 +220,7 @@ if A is not None:
     for c in ['テーマID', '番号', '訴求の型', '訴求ポイント', '根拠の条件ID', '使うLP', '表現の注意']:
         if c not in A: sys.exit(f'axes.tsv に列「{c}」がない')
     out = []
+    HAST = '対象のタイプ' in A.columns
     for _, a in A.iterrows():
         t = a['テーマID']; a = dict(a); a['軸番号'] = a['番号']; a['訴求軸'] = a['訴求ポイント']
         if a['訴求の型'] not in TYPES: aerr.append(f"{t}-{a['番号']}：訴求の型は {'／'.join(TYPES)} のどれか")
@@ -210,8 +240,18 @@ if A is not None:
         nat = [feat[tuple(e.split(':'))]['情報の性質'] for s in ev for e in s.split('／') if tuple(e.split(':')) in feat]
         strength = max(nat, key=lambda x: STR.get(x, 0)) if nat else '—（情報の条件）'
         lpfit = '／'.join(dict.fromkeys(sub['LP対応']))
+        x2 = {}
+        if HAST:
+            ty = [x for x in re.split('[・／]', a.get('対象のタイプ', '') or '') if x]
+            bad = [x for x in ty if x not in SEGS or SEGS[x].get('層') != 'タイプ']
+            if bad: aerr.append(f"{t}-{a['軸番号']}：対象のタイプ {bad} が属性表 seg_p2 の選び方のタイプにない")
+            x2['対象のタイプ'] = '・'.join(ty)
+        if HASK and a['訴求の型'] not in ('見送り', '情報提供'):   # 訴求の主軸は優先の条件に限る（必須だけを根拠にした訴求は「守る」）
+            kbs = [kubun(kmap[c])[0] for c in cids if c in kmap]
+            x2['主軸'] = '主軸（優先の条件）' if '優先寄り' in kbs else ('守る（必須の条件だけ）' if kbs and all(v == '必須寄り' for v in kbs) else '')
+            if x2['主軸'].startswith('守る'): warns.append(f"{t}-{a['軸番号']}：根拠が必須の条件だけ。訴求の主軸にせず「守る」（出場条件として伝える）にする")
         out.append(dict(テーマID=t, テーマ名=tname.get(t), 規模=tsize.get(t), 番号=a['番号'], 訴求の型=a['訴求の型'], 訴求ポイント=a['訴求ポイント'], 根拠の条件ID=a['根拠の条件ID'],
-                        比較の区分=cls, 裏付けの強さ=strength, LP対応=lpfit, 使うLP=a['使うLP'], 表現の注意=a['表現の注意'], 状態=a.get('状態', '') or '案'))
+                        比較の区分=cls, 裏付けの強さ=strength, LP対応=lpfit, 使うLP=a['使うLP'], 表現の注意=a['表現の注意'], 状態=a.get('状態', '') or '案', **x2))
     if aerr:
         print('止めました（訴求軸）：'); [print(' -', e) for e in aerr]; sys.exit(1)
     AX = pd.DataFrame(out)
@@ -220,7 +260,9 @@ if A is not None:
     # 弱みがあり、後押し（オファー・実績）で応えられるのに、試しやすさ・保証／権威・実績の訴求がないテーマ
     for t in themes:
         s = CP[CP['テーマID'] == t]; at = set(AX.loc[AX['テーマID'] == t, '訴求の型'])
-        if '弱み' not in set(s['比較の区分']) or not at or at <= {'見送り'}: continue
+        wk = s[s['比較の区分'] == '弱み']
+        if HASK: wk = wk[wk['区分'] != '必須寄り']   # 必須の弱みには後押しの警告を出さない（商品課題（必須）として事業側に返す）
+        if wk.empty or not at or at <= {'見送り'}: continue
         ok = s[s['条件ID'].isin([f'{t}_O', f'{t}_R']) & s['比較の区分'].isin(['差別化の候補', '差別化の候補（競合は不明）', '一部と差', '同質'])]
         if not ok.empty and not (at & {'試しやすさ・保証', '権威・実績'}):
             warns.append(f"{t}：弱みがあり、後押し（{'・'.join(ok['条件ID'])}）で比較の不安を減らせるのに、試しやすさ・保証／権威・実績の訴求がない（後押しは補助で、弱みそのものは解決しない。実体の弱みは基本フローの分類の「商品課題（弱み）」で事業側に返す）")
@@ -249,6 +291,15 @@ if daycol:
     PR['初回の比（参考）'] = [f'{fp[u][1]} 初回の最安の{fp[u][0] / fmin:.1f}倍・{G3(fp[u][0] / fmin)}' if fp[u][0] else '' for u in PR['提供単位ID']]
 
 # ---------- 検査・定義・引き継ぎ ----------
+# 規模の設定（lmkit/scale.py）：テーマあたりの条件の上限（共通の条件を除く）、照合するテーマ数（外したテーマは標準と違うときだけ出す）
+SC = CASE or os.path.join(os.path.dirname(os.path.abspath(__file__)), '（案件なし）')
+lim = scale.get(SC, 'テーマあたりの条件の上限'); nk = K[~K['種類'].isin(COMMON)].groupby('テーマID')['条件ID'].count()
+for t_, n_ in nk.items():
+    if isinstance(lim, int) and n_ > lim: warns.append(f"{t_}：条件 {n_}個が規模の設定「テーマあたりの条件の上限」{lim}を超える")
+scrow = []
+if any(r['工程'] == 'P3' and r['値'] != r['標準'] for r in scale.report(SC)):
+    out_t = [f"{r['ID']} {r['名前']}" for _, r in B.sort_values('規模（月の検索回数の推計）', ascending=False).iterrows() if r['ID'] not in themes]
+    scrow = [('規模で外したもの', f"照合していないテーマ {len(out_t)}：{'・'.join(out_t) or 'なし'}（規模の設定「照合するテーマ数」{scale.get(SC, '照合するテーマ数')}）", '注意')]
 chk = pd.DataFrame([
  ('テーマ数', f"{len(themes)}（{'・'.join(themes)}）", 'OK'),
  ('条件数', f"{len(K)}（商品 {int((K['種類']=='商品').sum())}・情報 {int((K['種類']=='情報').sum())}・共通（価格・実績・オファー） {int(K['種類'].isin(COMMON).sum())}）", 'OK'),
@@ -256,7 +307,7 @@ chk = pd.DataFrame([
  ('共通の条件', f"{'・'.join(common) or 'なし'}（比較検討{int(CMP_MIN)}%以上）に価格・実績・オファーを自動で追加", 'OK'),
  ('判定の根拠', '○△×の提供単位の判定はすべて商品DBの特徴を根拠に持つ。値がない項目は不明', 'OK'),
  ('訴求ポイント', f"{0 if AX is None else len(AX)}本" + ('' if AX is None else '（型：' + '・'.join(f'{k} {v}' for k, v in AX['訴求の型'].value_counts().items()) + '）'), 'OK' if AX is not None else '未記入'),
-] + [('警告', w, '要確認') for w in warns], columns=['検査', '結果', '判定'])
+] + scrow + [('警告', w, '要確認') for w in warns], columns=['検査', '結果', '判定'])
 defs = pd.DataFrame([
  ('テーマ', '共通ブリーフのID（CEP＝C、選び方・手段＝S）'),
  ('条件', 'そのテーマで求められること。種類「商品」＝商品の特徴で応える（比較項目に対応）／「情報」＝LPなどで伝える情報で応える。根拠はブリーフの項目番号'),
@@ -269,6 +320,8 @@ defs = pd.DataFrame([
  ('訴求の型（一般的な訴求軸）', '何の価値で選ばせるかの型。固定の選択肢：手軽さ・続けやすさ／安心・安全／成分・機能／価格・お得／権威・実績／試しやすさ・保証（リスクを減らすオファーで後押しする）／情報提供（先に知りたいことに答える）／見送り（このテーマでは訴求しない）'),
  ('裏付けの強さ', '訴求ポイントの根拠にした自社の特徴の情報の性質のうち最も強いもの（第三者＞仕様表示＞公称）'),
  ('訴求ポイント', '訴求の型の中で、そのテーマで具体的に言う中身（1テーマ1〜2本）。コピーではない。キャンペーン設計と広告（コピー）は広告チャネル別の分科先スキルで作る'),
+ *([('区分（版2）', '条件の区分（必須寄り／優先寄り／不明）と確度は、conditions.tsv の「区分の元」（共通ブリーフ13の区分ID）で属性表 crit_p2 から引く。推定で判定ではない。セグメント＝その条件が当てはまる購買セグメント（空・SEG00＝共通）。区分がセグメントで変わるテーマだけ、セグメントごとに条件の行を分けて照合する'),
+    ('主軸（版2）', '訴求の主軸は優先の条件に限る。根拠が必須の条件だけの訴求は「守る（必須の条件だけ）」で、出場条件として伝える（主軸にしない）。必須の弱みには後押しの警告を出さない（商品課題（必須）として事業側に返す）')] if HASK else []),
  ('条件と訴求の違い', '条件＝消費者が求めること（物差し。商品名を入れず全社に当てる）。訴求ポイント＝物差しで比べた結果から、自社が選んで言う中身。訴求の型＝その中身がどの価値に当たるかの分類'),
 ], columns=['項目', '内容'])
 meta = pd.DataFrame([
@@ -297,7 +350,7 @@ if AX is not None: sheet('訴求', AX, [7, 12, 9, 5, 14, 44, 18, 20, 12, 24, 14,
 sheet('テーマ一覧', TL, [7, 12, 9, 6, 8, 7, 6, 6, 8, 6, 10, 24, 24, 60])
 sheet('比較', CP, [7, 12, 9, 40, 6, 6, 8] + [12] * len(rivals) + [14, 16, 16, 12, 10, 12, 18])
 sheet('判定', JD, [7, 9, 36, 6, 6, 8, 7, 7, 6, 18, 6, 18, 40, 36])
-sheet('条件', K, [7, 9, 44, 6, 6, 10])
+sheet('条件', K if HASK else K.drop(columns=['区分の元', 'セグメント']), [7, 9, 44, 6, 6, 10])
 sheet('価格の参考', PR, [8, 20, 6, 14, 9, 12, 26, 30])
 sheet('検査', chk, [16, 90, 8]); sheet('定義', defs, [14, 110])
 wb.save(outf)
