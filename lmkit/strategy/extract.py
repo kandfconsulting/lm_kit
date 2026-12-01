@@ -23,6 +23,7 @@ def read_cond(f3):
     top = pd.read_excel(f3, "基本フローの分類", header=heads[0], nrows=heads[1] - heads[0] - 1).dropna(subset=["テーマID"])
     top = top[top["テーマID"].astype(str).str.match(r"^[A-Z]\d+$")]
     cond = pd.read_excel(f3, "基本フローの分類", header=heads[1]).dropna(subset=["条件ID"])
+    cond = cond.iloc[:, :len(COND_COLS)]   # 後ろに足された列（商品課題（弱み）など）は読まない
     cond.columns = COND_COLS[:len(cond.columns)]
     return top, cond
 
