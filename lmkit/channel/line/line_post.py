@@ -102,6 +102,24 @@ class Model:
         self.gap_memo = {g['ID']: (g['メモ'].split('｜', 1)[1].strip() if '｜' in g['メモ'] else '') for g in by('不足')}
         self.auto_content()
         for x in self.texts: x['遷移先'] = self.dest(x)
+        # 版2：前段の .json の「版2」（区分・セグメント・タイプ）。なければ前の版と同じ
+        self.v2 = self.d.get('版2') or {}
+        self.kub = self.v2.get('条件の区分', {})
+        # 規模の設定「LINEのメッセージの上限」（lmkit/scale.py。案件は設定フォルダが <案件>/ch/line/conf ならその案件）。数のとき、ニーズの小さいテーマの後ろの段階から外す
+        self.scale_out = []
+        try:
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); import attrs, scale
+            case = attrs.case_of(os.path.join(conf, 'x.tsv')) if os.path.basename(os.path.dirname(os.path.abspath(conf))) == 'line' else None
+            cap = scale.get(case or os.path.join(os.path.dirname(os.path.abspath(__file__)), '（案件なし）'), 'LINEのメッセージの上限')
+        except SystemExit as e: self.warn.append(f'規模の設定を読めない：{e}'); cap = '上限なし'
+        if isinstance(cap, int):
+            need = {t['テーマID']: t.get('ニーズ', 0) for t in self.d['テーマ']}
+            body = [x for x in self.texts if x['段階'].isdigit() and int(x['段階']) > 0]
+            if len(body) > cap:
+                drop = sorted(body, key=lambda x: (need.get(x['テーマID'], 0), -int(x['段階'])))[:len(body) - cap]
+                ids = {x['本文ID'] for x in drop}
+                self.scale_out = [(x['本文ID'], x['テーマID'], x['段階']) for x in drop]
+                self.texts = [x for x in self.texts if x['本文ID'] not in ids]
 
     # ---------- 遷移先（選択TSVの 遷移先 → コンテンツID）
     def auto_content(self):
@@ -294,7 +312,7 @@ class Model:
         for t in self.scen:
             for n in self.stages(t):
                 if n == 0: continue
-                chk(f'{t} 段階{n} のメッセージ', any(x['テーマID'] == t and x['段階'] == str(n) for x in self.texts))
+                chk(f'{t} 段階{n} のメッセージ', any(x['テーマID'] == t and x['段階'] == str(n) for x in self.texts) or any(b == t and c == str(n) for _, b, c in self.scale_out))
             chk(f'{t} 診断結果のカード', any(x['テーマID'] == t and x['入口'] == '診断結果' for x in self.texts))
             if t in self.stop_at:
                 chk(f'{t} 段階{self.stop_at[t]}でシナリオを止める（前段の対応）', True, f'段階{self.stop_at[t]}以降は送らない・分岐の行き先もなし', '参考')
@@ -407,6 +425,21 @@ class Model:
                 chk('B05 購入完了のURL', w and '要確認' not in w.get('URL', '') and w.get('URL'), '購入者に配信が続く', '警告')
             if bid == 'B03':
                 chk('B03 テーマの付いたページ', any(p.get('テーマID') for p in self.pages.values()), '今は動かない', '警告')
+        if self.v2:   # 版2：段階4（選ぶ理由）と差し込み「重視」「タイプ」の根拠に条件ID、優先の条件、セグメント・タイプの差し込み
+            cid_re = re.compile('|'.join(sorted(map(re.escape, self.kub), key=len, reverse=True))) if self.kub else None
+            def cited(txt): return sorted(set(cid_re.findall(txt or ''))) if cid_re else []
+            for x in [x for x in self.texts if x['段階'] == '4' and x['テーマID'] in self.scen] + [i for i in self.ins if i['種類'] in ('重視', 'タイプ')]:
+                xid = x.get('本文ID') or x.get('ID'); cs = cited(x.get('根拠', '') + ' ' + x.get('メモ', ''))
+                chk(f'版2：{xid} の根拠に条件ID', bool(cs), '段階4・差し込み（重視・タイプ）は根拠（なければメモ）に条件IDを書く')
+                if cs: chk(f'版2：{xid} の根拠に優先の条件', any(self.kub.get(c) == '優先寄り' for c in cs), '根拠の条件：' + '・'.join(f'{c}（{self.kub.get(c)}）' for c in cs), '警告')
+            for q, kind in (('Q2', 'セグメント'), ('Q3', 'タイプ')):
+                r = self.slot_sel.get(kind)
+                if not r or r['採用'] != '○': continue
+                on = [o for qq, o, txt, tag, memo in self.diagnosis()[1] if qq == q and '使わない' not in memo]
+                have = {t for i in self.ins if i['種類'] == kind for t in self.tags_of(i)}
+                miss = [o for o in on if f'{kind}:{o}' not in have and o != 'SEG00']   # 共通（SEG00）は出し分けないので差し込みは要らない
+                chk(f'版2：{kind}の差し込みが診断{q}の選択肢にそろっている', not miss, 'ない：' + '・'.join(miss))
+        if self.scale_out: C.append(('規模の設定「LINEのメッセージの上限」で外したメッセージ', '参考', '・'.join(f'{a}（{b}・段階{c}）' for a, b, c in self.scale_out)))
         self.checks = C
         return C
 
@@ -652,7 +685,15 @@ def build(argv, write=True):
             rows.append(('送らない段階', r['ID'], f"対応：{r['値']}" + (f"／申し送り：{r['メモ']}" if r['メモ'] and r['メモ'] not in [s_['目的'] for s_ in M.STG.values()] else '')))
         elif '使える条件0件' in r.get('メモ', ''):
             rows.append(('使える条件0件', r['ID'], '前段で条件をすべて「使わない」にした段階。本文は条件に触れず、ブリーフの材料で書くか、前段で不採用にする'))
+    for a, b, c in M.scale_out: rows.append(('規模で外したもの', a, f'{b}・段階{c}（規模の設定「LINEのメッセージの上限」。上限を戻せば送る）'))
     sheet('確認事項', ['区分', '対象', '内容'], rows, [12, 30, 80])
+    if M.v2:   # 版2：本文・差し込みが根拠にした条件の区分（遷移マップが段階4のパネルに出す）
+        cid_re = re.compile('|'.join(sorted(map(re.escape, M.kub), key=len, reverse=True))) if M.kub else None
+        cr = []
+        for x in T + M.ins:
+            for c in (sorted(set(cid_re.findall((x.get('根拠', '') or '') + ' ' + (x.get('メモ', '') or '')))) if cid_re else []):
+                cr.append((x.get('本文ID') or x.get('ID'), x.get('段階', ''), x.get('テーマID', x.get('種類', '')), c, M.kub.get(c, '不明')))
+        sheet('条件の区分', ['本文ID', '段階', 'テーマ・種類', '条件ID', '区分'], cr, [14, 6, 14, 12, 10])
     conf_rows = list(rows)
     # 選択
     head = list(M.sel[0].keys()) if M.sel else []

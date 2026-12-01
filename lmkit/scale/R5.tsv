@@ -1,5 +1,5 @@
 項目	工程	標準	速い	詳細	説明
-LINEのテーマ数	LINE・前段	6	3	6	遷移図の既定で採用するシナリオのテーマ数（ニーズの大きい照合済みテーマから）。channel/line/page_template.html の deflt() の matched.slice(0, 6)、docs/07_line_前段_仕様.md の「遷移図の既定（推奨）」
-LINEのポップアップのテーマ数	LINE・前段	2	1	2	遷移図の既定のポップアップのテーマ数（2つ以上はローテーション）。channel/line/page_template.html の deflt() の matched.slice(0, 2)、docs/07_line_前段_仕様.md の「遷移図の既定（推奨）」
-LINEのメッセージの上限	LINE・後段	上限なし	20	上限なし	本文のメッセージの本数の上限（差し込み・遷移先コンテンツは数えない）。今はシナリオのテーマ×採用した段階で決まり、上限はない（channel/line/line_post.py、試行は37本）。数のときはニーズの小さいテーマの、後ろの段階から外す
-確認:LINE前段-選択	LINE・前段	止める	既定で進む	止める	遷移図でテーマ・入口・段階・診断・差し込み・遷移先・不足の対応を選ぶ（lmkit/channel/line/docs/前段.md、選択TSV）。既定で進むときの既定：遷移図の既定（推奨）の選択を選択TSVに書く
+LINEのテーマ数	LINE・前段	6	3	6	遷移図の既定で採用するシナリオのテーマ数（ニーズの大きい照合済みテーマから）。channel/line/page_template.html の deflt() の matched.slice(0, 6)、docs/07_line_前段_仕様.md の「遷移図の既定（推奨）」。つないだ（版2）：line_pre.py が標準と違うとき .json の「規模」に入れ、page_template の deflt() が使う
+LINEのポップアップのテーマ数	LINE・前段	2	1	2	遷移図の既定のポップアップのテーマ数（2つ以上はローテーション）。channel/line/page_template.html の deflt() の matched.slice(0, 2)、docs/07_line_前段_仕様.md の「遷移図の既定（推奨）」。つないだ（版2）：同上
+LINEのメッセージの上限	LINE・後段	上限なし	20	上限なし	本文のメッセージの本数の上限（差し込み・遷移先コンテンツは数えない）。今はシナリオのテーマ×採用した段階で決まり、上限はない（channel/line/line_post.py、試行は37本）。数のときはニーズの小さいテーマの、後ろの段階から外す。つないだ（版2）：line_post.py が数のとき外し、確認事項に「規模で外したもの」
+確認:LINE前段-選択	LINE・前段	止める	既定で進む	止める	遷移図でテーマ・入口・段階・診断・差し込み・遷移先・不足の対応を選ぶ（lmkit/channel/line/docs/前段.md、選択TSV）。既定で進むときの既定：遷移図の既定（推奨）の選択を選択TSVに書く。つないだ（版2）：channel/line/docs/前段.md
