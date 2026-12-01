@@ -1,0 +1,35 @@
+# W1-A 報告
+- ブランチ：work/r2-w1a（main の f55420e から）
+- 当たる監査の行：なし（方針監査 改訂2 の共通の道具。CLAUDE.md「直すときの決まり」3＝同じ入力で前の版と出力を比べる、を1本の命令にした）
+- 直したファイル：新しく作ったファイルだけ（既存のファイル・lmkit/VERSION・lmkit/README.md は変えていない）
+  - lmkit/tools/regress.py
+  - lmkit/tools/README.md（使い方・比べ方・工程の命令の一覧）
+  - work_reports/W1-A.md（この報告）
+- 変えたこと：
+  - `python3 -I lmkit/tools/regress.py <案件フォルダ> --old <kitのlmkit> --new <kitのlmkit> [--from] [--to] [--out]`。案件フォルダを作業用に旧・新の2つに写し、それぞれで P1→P2→P3→P4→戦略判断→検索広告・前段→後段→LINE・前段→後段→遷移マップ を順に動かす。元の案件フォルダは書き換えない（試行案件の lm-cases の写しで git status が空のままを確かめた）。
+  - LMKIT_DATE を固定（既定 20991231：案件の既存の日付より後にして、出力が次の工程の「最新」として読まれる）、PYTHONHASHSEED=0。
+  - 出力は工程の前後のハッシュの差で拾う（upload/ の CSV、flex/ なども）。旧・新は同じ相対パスで対にする。
+  - 比べ方：xlsx はシートごとのセルの値、json は中身、tsv・md・csv は行、html は埋め込んだデータ（JSONとして読める const／let の値。遷移マップに埋め込んだ base64 の xlsx は中身のセル）とそれ以外の行。作業フォルダ・kit の場所／kit の版／日付の文字だけの違いは「同じ」とみなし、種類ごとに件数を出す。
+  - 報告：工程ごとに旧・新の秒・結果・出力、違うファイルはシート・行数・違うセルの数・最初の数件（json・html は違う場所を [] でまとめて数える）。片方だけの出力は大きさ（行数）。最後に全体の時間。
+  - 追加のオプション：--date、--keep（写しを残す）、--cep-reach、--line-sel、--cells、--timeout。終了コード 0＝全工程同じ／1＝違う／2＝使い方の誤り。
+- 契約から外れたこと・まとめ役に決めてほしいこと：
+  - 契約の属性表・規模の設定には触れていない（W1-B・W1-C の範囲）。W1-B・W1-C が main に入ると P1〜LINE の命令に scale.tsv・attrs/ が効くが、作業フォルダに案件の写しをそのまま使うので、regress.py 側の変更は要らない見込み。
+  - 「CEPの到達率」を作る cep_reach.py は lp-captures（kit の外、この作業者のアカウントからは読めない）にある。--cep-reach がなければ、案件の既存のペルソナCEPからシートを写す（旧・新で同じなので比較には効かないが、P2 の作り直しとしては不完全）。cep_reach.py を kit に入れるかを決めてほしい。
+  - 工程の命令の一部は進捗.md と手順書で違う：LINE・前段は手順書（docs/07_line_前段_仕様.md）どおり --bdb・--strategy・--case を付けた（試行案件の進捗.md は --case だけ）。遷移マップの --prev は旧・新で同じになるので付けない。
+  - 動かす環境の pandas は 2 系にした（pandas 3.0 では extract.py・sem_pre.py・line_pre.py が `io.excel.zip.reader`、opp.py・sem_post.py が「At least one sheet must be visible」で止まる。kit の不具合として版0の扱いにするか、動かす環境を pandas<3 に決めるか）。
+- 確かめたこと：
+  - 試行案件（施策まで通っている案件）で `--old` と `--new` に同じ kit（main、2026.12.01e）を渡すと、全10工程が「同じ」（終了コード0、全体 約97秒）。飛ばした工程なし。P4 は旧・新とも opp.py の終了コード1（下の準備を参照）で、出力は同じ。
+  - 戦略判断で `--old` に release/v2026.12.01d、`--new` に release/v2026.12.01e（`--from 戦略判断 --to 戦略判断`）：page_data と strategy_channel は「同じ」、商品企画の TSV は新だけ（2件）、戦略判断シートのデータの違いは themes の note_state・reason・strong_set（13テーマ）、say の words（3）、winfo・product・product_file と warnings 6行だけで、lmkit/README.md の 2026.12.01e の「確かめたこと」と同じ。ほかにテンプレートの行（データ以外）の違い19行と kit の版の文字1件（同じとみなした）。
+  - 同じ組み合わせで全工程を通すと、P3 の照合に flow4.py の印が入るので、page_data は conditions の weak（47）だけ違い、ほかの工程は同じ（README の「印を付けた写し」の確かめと合う）。
+  - 工程ごとの時間（同じ kit、秒）：P1 5.7・P2 16・P3 1.7・P4 3.4・戦略判断 0.8・検索広告・前段 10・後段 4.5・LINE・前段 1.6・後段 0.5・遷移マップ 0.3。
+  - 使い方の誤り（案件フォルダがない、--from の名前違い）で終了コード2。
+- 飛ばした工程と理由：試行案件では飛ばした工程なし。飛ばす条件（報告に理由が出る）：p1/conf・p1/st/raw がない（P1）、p2/conf がない（P2）、事業者側DB・p3/usp/ がない（P3）、p4/conf がない（P4）、strategy/ がない（戦略判断）、ch/sem/conf・p5/sem/conf がない（検索広告）、ch/line/conf・選択TSVがない（LINE）、kit にそのスクリプトがない（古い版で比べるとき）、前の工程の出力がない。
+- 案件ごとに要る準備：
+  - P1：p1/st/raw に取得済みのRAW（build は取得しない）と p1/conf。
+  - P2：p2/conf（AIO・知恵袋を足した案件は p2/st/aio と aio_targets.csv・chiebukuro.tsv など）。取得日は既存のペルソナCEPの取得ログから読む。「CEPの到達率」は既存のペルソナCEPにあるか、--cep-reach。
+  - P3：p3/事業者側DB_*.xlsx（作り直さない入力）と p3/usp/（conditions・judgments・axes）。記入が lp-captures にある案件は、案件の p3/usp/ に写しておく。
+  - P4：p4/conf。2026.12.01d 以降の kit では opp_text.tsv に「根拠」の列が要る（ないと検査NGで終了コード1。出力は書かれるので比べられる）。試行案件はまだこの列がない。
+  - 戦略判断：strategy/conf・add・strategies_*.tsv。
+  - 検索広告：ch/sem/（旧名の案件は p5/sem/）の conf。
+  - LINE：ch/line/conf と選択_*.tsv（最新を使う。違うものは --line-sel）。
+- 既存案件への影響：なし（新しいファイルだけ。kit の既存のスクリプトは変えていない）。
