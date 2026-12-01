@@ -136,12 +136,13 @@ const $ = id => document.getElementById(id);
 const TH = D['テーマ'], ST = D['段階'], KEY = 'line-pre6-' + D['案件'], SLOTS = D['差し込みの枠'] || [], PARTS = D['LPのパーツ'] || [], LKIND = D['遷移先の種類'] || ['LPトップ', 'カード', 'なし'], ACT = D['不採用の対応'], MODES = D['ポップアップの出し方'], DROP = D['使わない対応'], MEMOACT = D['メモを採用する対応'] || 'メモ欄を採用する', EFLOW = D['入口の流れ'] || {}, ZST = D['条件0件を警告する段階'] || [3, 4, 5];
 const matched = TH.filter(t => t['照合'] === '照合済み');
 function deflt(){
-  const pop = matched.slice(0, 2).map(t => t['テーマID']), scn = matched.slice(0, 6).map(t => t['テーマID']);
+  const SC = D['規模'] || {};   // 規模の設定（標準と違うときだけ前段が入れる。標準は 2・6）
+  const pop = matched.slice(0, SC['LINEのポップアップのテーマ数'] || 2).map(t => t['テーマID']), scn = matched.slice(0, SC['LINEのテーマ数'] || 6).map(t => t['テーマID']);
   const S = {pop:{}, scn:{}, entry:{}, stage:{}, act:{}, memo:{}, q:{}, br:{}, lack:{}, lmemo:{}, slot:{}, link:{}};
   TH.forEach(t => { const id = t['テーマID']; S.pop[id] = pop.includes(id); S.scn[id] = scn.includes(id); S.entry[id] = t['入口の推奨'] || D['入口'][0];
     t['段階'].forEach(s => { const k = id + '-' + s['段階']; S.stage[k] = s['状態'] !== '材料なし'; S.act[k] = ACT[0]; S.memo[k] = ''; S.link[k] = (s['遷移先の推奨'] || {})['値'] || ''; }); });
   SLOTS.forEach(x => S.slot[x['種類']] = {on: true, st: x['既定の段階']});
-  D['診断'].forEach(q => q['選択肢'].forEach(o => S.q[qk(q) + '-' + o['ID']] = true));
+  D['診断'].forEach(q => q['選択肢'].forEach(o => S.q[qk(q) + '-' + o['ID']] = !o['既定で使わない']));   // 版2：下限未満のセグメントは既定で使わない（選べる）
   D['分岐'].forEach(b => S.br[b['分岐ID']] = true);
   return S;
 }

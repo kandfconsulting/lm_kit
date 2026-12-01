@@ -9,6 +9,10 @@
 #   python line_pre.py check 出力.json 選択.tsv            ← 遷移図で書き出した選択TSVの検査
 # 設定フォルダ（雛形は conf_template）：line_rules.tsv／line_text.tsv・line_parts.tsv・line_links.tsv・line_ng.tsv（Claudeが書く）／lp_pages.tsv（URLの一覧）
 # 仕様：docs/07_line_前段_仕様.md
+# 版2（購買セグメントと選び方のタイプ）：属性表（cond の区分・対象のタイプ、seg のセグメント・タイプ、opp の主軸の条件）があるとき（V2）だけ：
+#   診断 Q2＝購買セグメント（下限未満のセグメントは既定で使わない。選択肢に出すかは遷移図で選ぶ）、Q3＝選び方のタイプ（優先寄りの条件で自社○がないタイプは使わない）。
+#   段階の条件に区分。段階4は必須寄りの条件を入れず、必須の同質は段階3へ。必須で自社×は不足「商品課題（必須）」。差し込みの枠に「セグメント」（Q2）・「タイプ」（Q3）。
+#   後段・遷移マップは .json の「版2」と後段のExcelだけを読む。なければ出力は前の版と同じ
 import sys, os, re, json, pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); import attrs  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -81,6 +85,12 @@ def build(argv):
         attrs.overlay(CL, A, 'cond', '条件ID', {k: v for k, v in CM.items() if k != 'theme_id'})
         attrs.overlay(BF, A, 'theme', 'ID', {'テーマ名': '名前', 'テーマの種類': '種別', '規模': '規模（月の検索回数の推計）'})
     PL = pd.read_excel(PCEP, sheet_name='ペルソナ一覧').fillna('')
+    # 版2：区分・セグメント・タイプ（属性表）
+    CA = A.get('cond', {}) if A else {}; SA = A.get('seg', {}) if A else {}; OA = A.get('opp', {}) if A else {}
+    SEGS = [dict(ID=k, **v) for k, v in SA.items() if v.get('層') == 'セグメント']; TYPS = [dict(ID=k, **v) for k, v in SA.items() if v.get('層') == 'タイプ']
+    V2 = any(v.get('区分', '不明') not in ('', '不明') for v in CA.values()) or any(g['ID'] != 'SEG00' for g in SEGS) or bool(TYPS) or any(v.get('主軸の条件') for v in OA.values())
+    KUB = {k: (v.get('区分') or '不明') for k, v in CA.items()}
+    kub = lambda cid: KUB.get(str(cid), '不明')
     CE = pd.concat([pd.read_excel(PCEP, sheet_name='CEP').fillna(''),
                     pd.read_excel(PCEP, sheet_name='選び方・手段の入口').fillna('')], ignore_index=True).set_index('ID')
     O['型'] = O['変化の型'].str[:2]
@@ -144,8 +154,10 @@ def build(argv):
             '段階': [], 'ページ': [p['ページID'] for p in pages if p['テーマID'] == tid],
         }
         # 段階0〜6
+        move3, st3 = [], None
         for stg in STAGES:
             n = stg['段階']; mat, srcs, cs, note, state = [], [], [], '', '材料あり'
+            if n == 3: st3 = len(th['段階'])
             if n == 0:
                 mat = [x.strip('・ ') for x in re.split('\n', s(b['11 提供情報の候補'])) if x.strip()][:4]
                 srcs = ['ブリーフ11・12']
@@ -170,8 +182,14 @@ def build(argv):
                     note = '／'.join(x for x in [note, s(o['表現の注意'])] if x)
                     for _, c in CL[CL['施策機会ID'] == o['施策機会ID']].iterrows():
                         lp = s(c['LP対応'])
-                        cs.append({'条件ID': s(c['条件ID']), '条件': s(c['条件']), '種類': s(c['種類']), '比較の区分': s(c['比較の区分']), '自社': s(c['自社']),
-                                   'リンク先': '今のLP' if lp in LP_NOW else '新規（LINE内のカード）' if lp in LP_NEW else lp or '－'})
+                        cc = {'条件ID': s(c['条件ID']), '条件': s(c['条件']), '種類': s(c['種類']), '比較の区分': s(c['比較の区分']), '自社': s(c['自社']),
+                              'リンク先': '今のLP' if lp in LP_NOW else '新規（LINE内のカード）' if lp in LP_NEW else lp or '－'}
+                        if V2:
+                            cc['区分'] = kub(cc['条件ID'])
+                            if n == 4 and cc['区分'] == '必須寄り':   # 段階4（選ぶ理由）は優先の条件。必須の同質は段階3（不安を解く）へ回す
+                                if cc['比較の区分'] == '同質': move3.append(dict(cc, 移した元='段階4（必須の同質）'))
+                                continue
+                        cs.append(cc)
                 if oo.empty and n != 2:
                     state = '材料なし'
             if not mat and state == '材料あり':
@@ -183,6 +201,10 @@ def build(argv):
             th['段階'].append({'段階': n, '目的': stg['目的'], 'タイミング': stg['タイミング'], '状態': state,
                               '材料元': '／'.join(srcs), '材料': mat, '条件': cs, '表現の注意': note,
                               'ニーズ': rel(sz, maxsc) if sz else None})
+        if move3 and st3 is not None:   # 版2：必須の同質を段階3に足す
+            x3 = th['段階'][st3]; have = {c['条件ID'] for c in x3['条件']}
+            x3['条件'] += [c for c in move3 if c['条件ID'] not in have]
+            if x3['状態'] == '材料なし': x3['状態'] = '材料あり'
         themes.append(th)
     themes.sort(key=lambda t: -t['規模'])
 
@@ -196,7 +218,9 @@ def build(argv):
             if st['状態'] == '材料なし': continue
             w = f"{t['テーマID']}-{st['段階']}"
             for c in st['条件']:
-                if c['比較の区分'] == '自社が不明':
+                if V2 and c.get('区分') == '必須寄り' and c['自社'] == '×' and c['種類'] != '情報':
+                    add_lack(c['条件ID'], '商品課題（必須）', c['条件'], w, f"自社 {c['自社']}・必須寄り（必須の条件を満たさないので、この条件で人を集めない）")
+                elif c['比較の区分'] == '自社が不明':
                     add_lack(c['条件ID'], '自社の情報が不明', c['条件'], w, f"自社 {c['自社']}")
                 elif c['比較の区分'] == '弱み' and c['種類'] in ('オファー', '価格'):
                     add_lack(c['条件ID'], 'オファー・価格が弱み', c['条件'], w, f"自社 {c['自社']}")
@@ -206,6 +230,10 @@ def build(argv):
         if not pg['URL'].startswith('http'):
             add_lack(pg['ページID'], 'URLが未確定', f"{pg['種類']}のURL（{pg['メモ']}）", '', '分岐：' + '・'.join(b['分岐ID'] for b in BR if pg['種類'] in b['きっかけ']))
     lack = list(lack.values())
+    if V2 and '商品課題（必須）' not in LACK_ACT:   # line_rules に対応がなければ既定
+        LACK_ACT['商品課題（必須）'] = ['事業側に返す（この条件は送らない）', 'この条件は使わない']
+        for x in lack:
+            if x['種類'] == '商品課題（必須）': x['選択肢'] = LACK_ACT['商品課題（必須）']
     for x in lack:
         if not x['選択肢']: warn.append(f"line_rules.tsv に 対応_{x['種類']} がない")
 
@@ -220,10 +248,22 @@ def build(argv):
     q3 = [dict(opt_(o['ID'], o['文']), タグ名=o['タグ名'], 根拠=o['根拠']) for o in lrows('Q3')]
     q4 = [dict(opt_(o['ID'], o['文']), タグ名=o['タグ名'], 根拠=o['根拠']) for o in lrows('Q4')]
     if q4: q4.append({'ID': 'NONE', '文': s(RU.get('Q4の自動の選択肢', '特にない')), 'タグ名': 'なし', '根拠': '自動', '使わない理由': ''})
+    if V2:   # 版2：Q2＝購買セグメント、Q3＝選び方のタイプ
+        q2 = [dict(opt_(g['ID'], ltxt(g['ID']) or g.get('名前', '') or g['ID']), タグ名=g['ID'], 根拠=g.get('必須の条件', ''),
+                   下限未満='○' if g.get('下限未満') == '○' else '') for g in SEGS]
+        for o in q2:
+            if o['下限未満']: o['既定で使わない'] = '下限未満（共通の中の印）。選択肢に出すかを遷移図で選ぶ'
+        okt = {t for c, v in CA.items() for t in str(v.get('対象のタイプ', '')).split('・') if t and v.get('区分') == '優先寄り'
+               and (CP.loc[CP['条件ID'].astype(str) == c, '自社'] == '○').any()}
+        q3 = [dict(opt_(t['ID'], ltxt(t['ID']) or t.get('名前', '') or t['ID']), タグ名=t['ID'], 根拠=t.get('優先の条件', ''),
+                   下限未満='○' if t.get('下限未満') == '○' else '') for t in TYPS]
+        for o in q3:
+            if o['ID'] not in okt: o['使わない理由'] = '優先寄りの条件で自社○がない（選ぶ理由を伝えられない）'
     diag = [{'設問': 'Q1 いちばん気になること', 'キー': 'Q1', 'タグ': 'テーマ', '選択肢': q1, '元': 'シナリオのテーマ'},
-            {'設問': 'Q2 あなたに近いもの', 'キー': 'Q2', 'タグ': 'ペルソナ', '選択肢': q2, '元': 'ペルソナ一覧'},
-            {'設問': 'Q3 選ぶときに重視すること', 'キー': 'Q3', 'タグ': '重視', '選択肢': q3, '元': 'line_text（照合で自社○の条件・LPのパーツが根拠）'},
+            {'設問': 'Q2 あなたに近いもの', 'キー': 'Q2', 'タグ': 'セグメント' if V2 else 'ペルソナ', '選択肢': q2, '元': '購買セグメント（属性表 seg）' if V2 else 'ペルソナ一覧'},
+            {'設問': 'Q3 選ぶときに重視すること', 'キー': 'Q3', 'タグ': 'タイプ' if V2 else '重視', '選択肢': q3, '元': '選び方のタイプ（属性表 seg。優先寄りで自社○の条件があるもの）' if V2 else 'line_text（照合で自社○の条件・LPのパーツが根拠）'},
             {'設問': 'Q4 今の悩み', 'キー': 'Q4', 'タグ': '悩み', '選択肢': q4, '元': 'line_text（CEP 生の声が根拠）'}]
+    if V2 and len(q2) <= 1: warn.append('診断Q2（購買セグメント）が共通だけ：下限未満のセグメントを出すかを遷移図で選ぶ（なければ Q2 はスキップ）')
     if not q3: warn.append('診断Q3（重視）の選択肢がない：line_text.tsv に Q3-<ID> の行を書く（候補は 診断の候補 シート）')
     if not q4: warn.append('診断Q4（悩み）の選択肢がない：line_text.tsv に Q4-<ID> の行を書く（候補は 診断の候補 シート）')
     cids = set(CP['条件ID'].astype(str))
@@ -255,7 +295,7 @@ def build(argv):
             parts.append({'番号': n, '種別': s(r['パーツ種別']), '見出し': s(r['見出し・キャッチ（原文）']), '要点': s(r['本文・要点（原文）'])[:200],
                           'テーマID': [x for x in sp(tmap.get(n, '')) if x != 'None'], '関心': kan.get(n, ('', ''))[0], '関心の根拠': kan.get(n, ('', ''))[1]})
     pnums = {p['番号'] for p in parts}
-    for o in q3:
+    for o in ([] if V2 else q3):
         bad = [x for x in re.split('[／・、 ]', o['根拠']) if x and not (x in cids or (x.startswith('パーツ') and x[3:] in pnums))]
         if bad or not o['根拠']: warn.append(f"診断Q3「{o['文']}」の根拠が条件IDかパーツ番号でない：{o['根拠'] or '空'}")
     q3names = {o['タグ名'] for o in q3}
@@ -283,6 +323,11 @@ def build(argv):
         k, n, q, note_ = (x.split('=') + ['', '', ''])[:4]
         slots.append({'種類': k, '既定の段階': int(n), '元': q, '説明': note_})
     if not slots: warn.append('line_rules.tsv に 差し込みの枠 がない')
+    if V2:   # 版2：差し込みの枠に「セグメント」（Q2）・「タイプ」（Q3）。Q2 を元にした枠（ペルソナ）はセグメントに置き換える
+        for x in slots:
+            if x['元'] == 'Q2': x['種類'], x['説明'] = 'セグメント', '購買セグメント別の一言（Q2）'
+        if not any(x['種類'] == 'セグメント' for x in slots): slots.append({'種類': 'セグメント', '既定の段階': 5, '元': 'Q2', '説明': '購買セグメント別の一言（Q2）'})
+        if not any(x['種類'] == 'タイプ' for x in slots): slots.append({'種類': 'タイプ', '既定の段階': 4, '元': 'Q3', '説明': '選び方のタイプ別に、そのタイプの優先の条件を伝える（Q3）'})
 
     # 事実の一覧・言い方・禁止語（後段が本文を書く材料）
     facts, wording = [], []
@@ -382,6 +427,17 @@ def build(argv):
             'テーマ': themes, 'ページ': pages, '不採用の対応': SKIP_ACT, '購入系のページ': BUY_PG, '充足判定': GP.to_dict('records'), '警告': warn,
             '差し込みの枠': slots, '遷移先の種類': LINKV, 'LPのパーツ': parts, '自社LP': own_lp, '診断の候補': {'Q3': cand3, 'Q4': cand4},
             '事実': facts, '言い方': wording, '禁止語': ngs, '表現の材料': notes, 'トーン': tone}
+    # 規模の設定（lmkit/scale.py）：遷移図の既定のテーマ数。標準（6・2）と違うときだけ .json に入れる（標準なら前の版と同じ）
+    import scale as SCALE
+    SCC = CASE or attrs.case_of(USP) or os.path.join(HERE, '（案件なし）')
+    scv = {k: SCALE.get(SCC, k) for k in ('LINEのテーマ数', 'LINEのポップアップのテーマ数')}
+    if scv != {'LINEのテーマ数': 6, 'LINEのポップアップのテーマ数': 2}:
+        data['規模'] = scv
+        mt = [t['テーマID'] for t in themes if t['照合'] == '照合済み']
+        data['規模で外したもの'] = {'シナリオ（遷移図の既定）': mt[scv['LINEのテーマ数']:], 'ポップアップ（遷移図の既定）': mt[scv['LINEのポップアップのテーマ数']:]}
+    if V2:
+        data['版2'] = {'条件の区分': {str(k): v for k, v in KUB.items()}, 'セグメント': SEGS, 'タイプ': TYPS,
+                       '主軸の条件': {k: v.get('主軸の条件', '') for k, v in OA.items() if v.get('主軸の条件')}}
     with open(os.path.splitext(OUT)[0] + '.json', 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
 
@@ -390,12 +446,13 @@ def build(argv):
                '戦略番号': t['戦略'], '照合': t['照合'], '合致度（比較の区分：件数）': '／'.join(f'{k}：{v}' for k, v in t['合致の件数'].items()),
                '入口の推奨': t['入口の推奨'], '推奨の理由': t['推奨の理由'], 'ポップアップ見出し案': t['見出し案'], 'インサイト': t['インサイト'],
                '時期': t['時期'], '注意（医療・安全）': t['注意']} for t in themes]
-    rows_c = [{'テーマID': t['テーマID'], 'テーマ名': t['テーマ名'], **c} for t in themes for c in t['条件']]
+    rows_c = [{'テーマID': t['テーマID'], 'テーマ名': t['テーマ名'], **c, **({'区分': kub(c['条件ID'])} if V2 else {})} for t in themes for c in t['条件']]
     rows_s = [{'テーマID': t['テーマID'], 'テーマ名': t['テーマ名'], '段階': st['段階'], '目的': st['目的'], 'タイミング': st['タイミング'],
                '状態': st['状態'], '材料元': st['材料元'], 'ニーズ（最大100）': st['ニーズ'], '材料': '\n'.join(st['材料']),
-               '合致度（条件：比較の区分）': '\n'.join(f"{c['条件ID']}：{c['比較の区分']}（{c['リンク先']}）" for c in st['条件']),
+               '合致度（条件：比較の区分）': '\n'.join(f"{c['条件ID']}：{c['比較の区分']}（{c['リンク先']}）" + (f"［{c['区分']}］" if c.get('区分') else '') for c in st['条件']),
                '表現の注意': st['表現の注意']} for t in themes for st in t['段階']]
-    rows_d = [{'設問': q['設問'], 'タグ': f"{q['タグ']}:{o['タグ名']}", '選択肢ID': f"{q['キー']}-{o['ID']}", '選択肢': o['文'], '根拠': o.get('根拠', ''), '使わない理由': o['使わない理由']} for q in diag for o in q['選択肢']]
+    rows_d = [{'設問': q['設問'], 'タグ': f"{q['タグ']}:{o['タグ名']}", '選択肢ID': f"{q['キー']}-{o['ID']}", '選択肢': o['文'], '根拠': o.get('根拠', ''), '使わない理由': o['使わない理由'],
+               **({'既定で使わない': o.get('既定で使わない', '')} if V2 else {})} for q in diag for o in q['選択肢']]
     defs = [('ニーズの大きさ', data['ニーズの基準'] + '。テーマ規模＝共通ブリーフの検索規模（直近3か月平均の検索回数の推計）。段階のニーズは材料にした施策機会の規模の最大を同じ基準で割った値'),
             ('合致度', '照合（lm-usp-match）の比較の区分の言葉をそのまま使う。未照合のテーマは「未照合」'),
             ('入口', '／'.join(ENTRIES) + '。推奨はルールで決め、遷移図で変えられる'),
@@ -407,6 +464,7 @@ def build(argv):
             ('診断のスキップ', '選べる選択肢が1つ以下の設問は出さずに次の設問へ進む（1つのときはそのタグを自動で付ける）。選択TSVの 種類＝設問の扱い で後段に渡す'),
             ('不採用の段階', '送らない。対応（既定：次の段階へ進む）とメモを選択TSVで後段に渡す。残りの段階は友だち追加からの日数のまま。段階0は不採用にできない'),
             ('選択TSV', '遷移図で書き出す。列：種類・ID・採用・値・メモ。後段はこれだけを読む')]
+    if V2: defs.append(('版2：セグメントとタイプ', '診断Q2＝購買セグメント（属性表 seg。下限未満は既定で使わず、出すかを遷移図で選ぶ）、Q3＝選び方のタイプ（優先寄りの条件で自社○があるタイプだけ使える）。段階の条件に区分（必須寄り／優先寄り／不明）。段階4（選ぶ理由）には必須寄りの条件を入れず、必須の同質は段階3（不安を解く）へ。必須で自社×は不足「商品課題（必須）」。差し込みの枠にセグメント（Q2）・タイプ（Q3）'))
     info = [('ファイルの種類', 'LINE・前段（工程07）。遷移図のデータと材料。後段は選択TSVで選んだ分だけ作る'),
             ('入力', ' ／ '.join(os.path.basename(x) for x in [OPP, USP, BRIEF, PCEP, BDB, STRAT] if x)),
             ('kitの版', open(os.path.join(HERE, '..', '..', 'VERSION')).read().strip()),

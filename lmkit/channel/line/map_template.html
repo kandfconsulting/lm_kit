@@ -376,7 +376,7 @@ function insStatus(r, stage, ln){
   }
   if(!ln.answered) return "no";
   const dim = cond.split(":")[0];
-  const cur = dim==="ペルソナ" ? STATE.persona : dim==="重視" ? STATE.jushi : dim==="悩み" ? STATE.nayami : null;
+  const cur = (dim==="ペルソナ" || dim==="セグメント") ? STATE.persona : (dim==="重視" || dim==="タイプ") ? STATE.jushi : dim==="悩み" ? STATE.nayami : null;   // 版2：セグメント＝Q2、タイプ＝Q3
   if(cur===null) return "maybe";
   if(!cur) return "maybe";
   return cur===cond ? "yes" : "no";
@@ -740,6 +740,8 @@ function renderStage(n){
   if(m["遷移先ID"]) h += `<h3>ボタンとリンク先</h3>` + linkBlock(m["メッセージID"], m["ボタン"], m["遷移先ID"], m["リンク"], ln.theme, ln, pb);
   h += insertBubbles(n.stage, ln);
   h += `<h3>設定・条件</h3>` + kv([["送る条件",m["送る条件（KUZEN）"]],["配信日",m["配信日"]],["形式",m["形式"]],["クリックで付くタグ",m["クリックで付くタグ"]],["目的",m["目的"]],["根拠",m["根拠にしたデータ"]],["文字数",m["文字数"]]]);
+  const kb = S("条件の区分").filter(r=>String(r["本文ID"])===String(m["メッセージID"]));   // 版2：段階4は主に伝える条件と区分
+  if(String(n.stage)==="4" && kb.length) h += `<h3>主に伝える条件（区分）</h3>` + kv(kb.map(r=>[r["条件ID"], r["区分"]]));
   h += checkLine(m["検査"]);
   const nl = [...changeNotes([m["メッセージID"], m["遷移先ID"]]), ...branchNotes(n.stage, ln), ...issuesFor(m["メッセージID"], m["遷移先ID"], {stageKey:stageKeys(ln, n.stage), evid:m["根拠にしたデータ"]})];
   if(!ln.answered && n.stage==="1") nl.unshift({level:"info", text:"ins_inv から診断に答えると、Q1で選んだテーマのレーンに合流します（図の点線）。"});
