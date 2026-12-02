@@ -180,7 +180,7 @@ def strip_brands(C, n):
 
 PROD_NOJ = '（商品語＋判定語なし）'
 def prod_only(C, n):
-    """商品語（case.tsv）と空白を除くと何も残らない語か（例：gpuサーバー、aiデータセンター）"""
+    """商品語（case.tsv）と空白を除くと何も残らない語か（例：ウォーターサーバー）"""
     k = key(n)
     for p in sorted([key(x) for x in split_terms(C['case'].get('商品語', ''))], key=len, reverse=True):
         if p: k = k.replace(p, '')
