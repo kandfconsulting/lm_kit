@@ -1,6 +1,6 @@
 # lmkit（lm-search-kw-database・lm-persona-cep・lm-common-brief・lm-product-db・lm-usp-match の実行スクリプト）
 版はVERSIONのとおり。スキル本文の「スクリプトの取り出し」に従って作業フォルダに展開して使う。
-- kw_db/kwdb.py seeds／fetch／s2／s3／flags／build（基本DB。設定の雛形は kw_db/conf_template、①-aの既定は kw_db/purpose.tsv）
+- kw_db/kwdb.py seeds／fetch／s2／s3／flags／build／apply（基本DB。apply＝完成した基本DBをExcelで直した値を manual.tsv に取り込む。設定の雛形は kw_db/conf_template、①-aの既定は kw_db/purpose.tsv）
 - persona_cep/run_all.sh 基本DB 出力 設定フォルダ（P2〜P6。設定フォルダの group_edit.tsv＝確認①の判断があれば p2.py が当てる）
 - persona_cep/aio_raw.py・ext_cols.py（P7）、handoff.py（P8）、cep_reach.py（CEPの到達率。2026.12.01g に lp-captures の tools/ から移した）
 - common_brief/brief.py（共通ブリーフ）
@@ -18,7 +18,18 @@
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.01j の版（正本）
+## 2026.12.02 の版（正本）
+kit修正の作業票 lm-cases の work/kit修正/kw_db_目的の判定順.md（ユーザー決定 2026-12-02）と、完成した基本DBを直して保存し直す仕組み（ユーザー判断 2026-12-02）。方針監査 改訂2 の並行作業とは重ならない（波は終わっている）。
+- kw_db/kwdb.py flags の ①-a：判定語に当たらない語は ブランド名→買いたい／商材の目的語→解決したい（商品語より優先）／商品語と空白を除くと何も残らない語→比べたい（根拠「商品カテゴリ語のみ」。この文字は ③ と persona_cep/segment.py が使うので変えない）／商品語＋判定語でない語→知りたい（根拠「（商品語＋判定語なし）」）／それ以外→知りたい（判定語なし）。確認_S5.md に「商品語＋判定語なし」の行
+- manual.tsv に任意の列「ジャーニー」（② の上書き）・「キャンペーン区分」（③ の上書き）。列がなくても動く
+- kw_db/kwdb.py apply 設定 状態 直した基本DB.xlsx [--check]：基本DBシートの ⑤ 対象外・①-a 目的・② ジャーニー・③ キャンペーン区分 の直しを、今の flags と比べて manual.tsv に書く（値の誤りがあれば書かずに止まる。取り込んだあとに決まり直す値と、取り込まない列の違いを 状態/確認_直し.md に出す）。そのあと flags → build で保存し直す。手順は kw_db/docs/S4-S6.md「完成したあとの直し」
+- docs：kw_db/docs/S4-S6.md（①-a の順・完成したあとの直し）、kw_db/docs/設定.md（manual.tsv の列）、kw_db/conf_template/manual.tsv（列を足した）
+- 確かめたこと（pandas 2.3.3、tools/regress.py で 2026.12.01j と全工程を比べた）：
+  - iore-gpu-server（manual.tsv の暫定4行を除く）：①-a が変わる語18（比べたい→知りたい15・解決したい3）。② は同じ18語が比較検討→情報探索。③・商品に関わる検索は変わらない。「中小企業経営強化税制 gpuサーバー」は目的語に当たらず知りたい（解決したいにするなら case.tsv の目的語か manual.tsv）。プロセス2は旧新とも案件の group_edit.tsv の確認やり直しで止まる（この版とは関係なし）。P3〜戦略判断は同じ、検索広告・前段と後段は ① の違いで変わる
+  - glamorous-pats：①-a・② が変わる語163（③・商品に関わる検索は変わらない）。プロセス2で「比べる語（①-a 比べたい）」が減り、選び方のタイプが2→0（segment.py の区分の推定と経路の位置が 比べたい の語を使うため。定義の「比較の語」に近づいた）。案件の brief_text.tsv の根拠のグループIDが合わなくなり共通ブリーフの検査が止まる（再実行するなら確認①からやり直す）。以降の工程も変わる
+  - apply：試行（iore-gpu-server の写し）で、②・③・①-a・⑤（対象外にする・戻す）の直しを取り込み、flags → build で直した値になり、もう一度 apply --check すると0語。誤った値は書かずに止まる
+
+## 2026.12.01j の版
 方針監査 改訂2 の通しの確認（波4）のあとのユーザー判断（2026-12-01）を入れた。波3（版3 代替手段・版4 関門と指標）は入れないと決めた（方針3・7・10 は×のまま）。
 - lmkit/attrs.py に v2_active()：版2の働きを入れるのは、区分がわかる条件／下限未満でない SEG00 以外の購買セグメント／下限未満でない選び方のタイプ／主軸の条件 のどれかがあるときだけ。下限未満のセグメント・タイプだけなら版2にしない（施策の側で使うかを選ぶ印のため）。strategy/extract.py・channel/sem/sem_pre.py・channel/line/line_pre.py がこれを使う
 - usp_match/match.py：conditions.tsv の区分の元が空なら、crit_p2 の条件の言葉（①-b のタグ）の判定語（基本DB の KW分類表）が条件の文に含まれる区分IDを自動の案として付ける（1つに決まるときだけ。候補が2つ以上は警告）。手書きが優先、「－」は付けない。検査に「区分の元の自動の案」、比較・条件に「区分の元の付け方」。U2 で確かめる（usp_match/docs/U2-U4.md）

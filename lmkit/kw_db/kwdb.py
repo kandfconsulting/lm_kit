@@ -6,6 +6,7 @@
 #   s3     設定 状態        経路の整理・新出語・取り直し候補・keyword_infoの依頼リスト
 #   flags  設定 状態        ⑤①②③④を付け、確認の表（状態/確認_S4.md S5 S6）を出す
 #   build  設定 状態 出力.xlsx   基本DBを書き出す
+#   apply  設定 状態 直した基本DB.xlsx [--check]   完成した基本DBをExcelで直した値（⑤対象外・①-a 目的・② ジャーニー・③ キャンペーン区分）を manual.tsv に取り込む（--check は書かずに違いだけ出す）。そのあと flags → build で保存し直す
 #   どの命令も末尾に --case 案件フォルダ を付けられる（規模の設定 scale.tsv を読む。なければ設定フォルダが <案件>/p1/conf ならその案件、どちらでもなければ「標準」）
 # 入力はすべて設定フォルダ（TSV）と状態フォルダのraw（取得したJSON）。毎回ここから作り直すので再実行してよい。
 # NOは状態/no.tsvに一度振ったら固定（版を重ねても変えない）。
@@ -27,6 +28,9 @@ def sc_changed():
     rs = scale.report(CASE or os.path.join(HERE, '（案件なし）'))
     return [(r['項目'], r['値'], r['元']) for r in rs if r['工程'] == 'P1' and r['値'] != r['標準']]
 PRIO = ['利用中', '試したい', '買いたい', '比べたい', '確かめたい', '解決したい', '知りたい']
+JOURNEY = ['課題認知', '情報探索', '比較検討', '購入', '利用・継続']
+CAMP = ['指名', '競合', '一般単体', 'その他一般']
+MANUAL_COLS = ['KW', '判定', '目的', 'ジャーニー', 'キャンペーン区分', '理由', '段階']   # manual.tsv の列（ジャーニー・キャンペーン区分は 2026.12.02 から。なくてよい）
 POS = ['自社直前', '自社の前', '自社の後', '競合の直前', '競合の前', '競合の後ろ']
 STAGES = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6']
 
@@ -105,11 +109,16 @@ def load_conf(conf):
     for c in ['かつ', '例外', '追加した段階']:
         if c not in C['rules'].columns: C['rules'][c] = ''
     C['manual'] = tsv(conf, 'manual.tsv', ['KW', '判定', '理由', '段階'], opt=True)
-    if '目的' not in C['manual'].columns: C['manual']['目的'] = ''
+    for c in ['目的', 'ジャーニー', 'キャンペーン区分']:
+        if c not in C['manual'].columns: C['manual'][c] = ''
     for v in C['manual']['判定']:
         if v not in ('対象外', '有効', ''): die(f'manual.tsvの判定「{v}」は 対象外／有効／空欄（⑤はルールどおり）のどれか')
     for v in C['manual']['目的']:
         if v and v not in PRIO: die(f'manual.tsvの目的「{v}」は {"／".join(PRIO)} のどれか')
+    for v in C['manual']['ジャーニー']:
+        if v and v not in JOURNEY: die(f'manual.tsvのジャーニー「{v}」は {"／".join(JOURNEY)} のどれか')
+    for v in C['manual']['キャンペーン区分']:
+        if v and v not in CAMP: die(f'manual.tsvのキャンペーン区分「{v}」は {"／".join(CAMP)} のどれか')
     C['tags'] = tsv(conf, 'tags.tsv', ['区分', 'タグ', '判定語'], opt=True)
     for c in ['例外', '除いて照合']:
         if c not in C['tags'].columns: C['tags'][c] = ''
@@ -168,6 +177,14 @@ def strip_brands(C, n):
     for v in C['own'] + [v for v, _ in C['comp']]:
         s = re.sub(r'\s*'.join(map(re.escape, v)), ' ', s)
     return norm(s)
+
+PROD_NOJ = '（商品語＋判定語なし）'
+def prod_only(C, n):
+    """商品語（case.tsv）と空白を除くと何も残らない語か（例：gpuサーバー、aiデータセンター）"""
+    k = key(n)
+    for p in sorted([key(x) for x in split_terms(C['case'].get('商品語', ''))], key=len, reverse=True):
+        if p: k = k.replace(p, '')
+    return k == ''
 
 def strip_own(C, n):
     """自社のブランド・商品名を除く（①-bの誤判定よけ。例：レピール「オーガニック」ス）"""
@@ -593,8 +610,9 @@ def flags(C, st):
             if got and key(got[1]) in key(t) and len(key(t)) > len(key(got[1])): got = (p, t)
         if not got:
             if hasb: got = ('買いたい', 'ブランド名のみ')
-            elif first_hit(C['prod'], n, k): got = ('比べたい', '商品カテゴリ語のみ')
+            # 判定語がないとき（2026.12.02）：目的語を含めば解決したい（商品語より優先）。商品語だけの語は比べたい。商品語＋判定語でない語は知りたい
             elif first_hit(C['goal'], n, k): got = ('解決したい', '（商材の目的語）' + first_hit(C['goal'], n, k))
+            elif first_hit(C['prod'], n, k): got = ('比べたい', '商品カテゴリ語のみ') if prod_only(C, n) else ('知りたい', PROD_NOJ)
             else: got = ('知りたい', '（判定語なし）')
         m = C['M'].get(k, C['Mk'].get(key(k)))
         if m is not None and m['目的']: got = (m['目的'], '（個別判定）' + (m['理由'] or ''))
@@ -635,6 +653,8 @@ def flags(C, st):
             elif ps and all(p in ('自社の後', '競合の後ろ') for p in ps): r = ('比較検討', '未確定→④ブランドの後')
             elif not ps: r = ('情報探索', '未確定→④前後なし')
             else: r = ('情報探索', '未確定→④' + ps[0])
+        m = C['M'].get(k, C['Mk'].get(key(k)))
+        if m is not None and m['ジャーニー']: r = (m['ジャーニー'], '（個別判定）' + (m['理由'] or ''))
         J.append(r[0]); Jw.append(r[1])
     db['② ジャーニー'] = J; db['② 根拠'] = Jw
     # ③
@@ -643,6 +663,9 @@ def flags(C, st):
     base = v[catonly].max() if catonly.any() else None
     db['③ キャンペーン区分'] = [None if x else '指名' if o else '競合' if c else ('一般単体' if base and co and vv >= base * 0.5 else 'その他一般')
                           for (o, c), x, co, vv in zip(br, out5, catonly, v)]
+    for i, (k, x) in enumerate(zip(db['key'], out5)):   # 個別判定（manual.tsv のキャンペーン区分）
+        m = C['M'].get(k, C['Mk'].get(key(k)))
+        if not x and m is not None and m['キャンペーン区分']: db.at[i, '③ キャンペーン区分'] = m['キャンペーン区分']
     # 商品に関わる検索（購買セグメント・選び方のタイプの規模の分母）：商品カテゴリ・商品の種類・形状・ブランドの語を含む、またはジャーニーが比較検討・購入
     db['商品に関わる検索'] = [None if x else ('○' if (o or c or first_hit(C['prodrel'], n, k) or j in ('比較検討', '購入')) else None)
                          for (o, c), x, n, k, j in zip(br, out5, db['KW'], db['key'], db['② ジャーニー'])]
@@ -676,6 +699,7 @@ def cmd_flags(conf, st):
     rows = [(p, int((db['①-a 目的'] == p).sum()), vsum(db.loc[db['①-a 目的'] == p, '検索数']), top(db[db['①-a 目的'] == p])) for p in PRIO]
     M += mdtab(rows, ['①-a', '語数', '検索数', '上位']) + ['']
     M.append('- 判定語なし（知りたい）：' + str(int((db['①-a 根拠語'] == '（判定語なし）').sum())) + '語。上位：' + top(db[db['①-a 根拠語'] == '（判定語なし）'], 10))
+    M.append('- 商品語＋判定語なし（知りたい）：' + str(int((db['①-a 根拠語'] == PROD_NOJ).sum())) + '語。上位：' + top(db[db['①-a 根拠語'] == PROD_NOJ], 10))
     M.append('- 該当0のタグ：' + ('、'.join(t['タグ'] for t in C['T'] if F['tagcnt'][t['タグ']] == 0) or 'なし'))
     blank = db[valid & db[['①-b 悩み', '①-b 属性・状況', '①-b こだわり条件']].isna().all(axis=1)]
     rows = []
@@ -837,6 +861,79 @@ def cmd_build(conf, st, out):
     wb.close()
     print(f'書き出し: {out}（基本DB {n}語・KW_RAW {len(kr)}行・経路_RAW {len(P)}本・全KW一覧 {len(al)}語）')
 
+# ---------- 完成した基本DBの直し（apply） ----------
+FIX = [('⑤ 対象外', '判定'), ('①-a 目的', '目的'), ('② ジャーニー', 'ジャーニー'), ('③ キャンペーン区分', 'キャンペーン区分')]   # 取り込む列（基本DBの列, manual.tsv の列）
+INFO_COLS = ['①-a 根拠語', '①-b 悩み', '①-b 属性・状況', '①-b こだわり条件', '② 根拠', '⑤ 理由', '①-b ' + NARROW, '商品に関わる検索']   # 取り込まない列（違いは知らせるだけ）
+
+def cell(x):
+    if x is None or (isinstance(x, float) and pd.isna(x)): return ''
+    return str(x).strip()
+
+def cmd_apply(conf, st, xlsx, check=False):
+    """完成した基本DB（Excel）で直した値を manual.tsv に取り込む。今の設定で flags した値と比べ、違う語だけを個別判定にする"""
+    if not os.path.exists(xlsx): die(f'直した基本DBがありません：{xlsx}')
+    try: E = pd.read_excel(xlsx, sheet_name='基本DB', dtype=str)
+    except ValueError: die(f'「基本DB」シートがありません：{xlsx}')
+    for c in ['KW'] + [c for c, _ in FIX]:
+        if c not in E.columns: die(f'基本DBシートに列「{c}」がありません（列名は変えずに値だけ直す）')
+    C = load_conf(conf); db = flags(C, st)['db']
+    cur = {norm(r['KW']): r for _, r in db.iterrows()}
+    ch, warn, info, errs = [], [], Counter(), []
+    allowed = {'判定': ('対象外', ''), '目的': PRIO, 'ジャーニー': JOURNEY, 'キャンペーン区分': CAMP}
+    for _, e in E.iterrows():
+        w = cell(e['KW'])
+        if not w: continue
+        r = cur.get(norm(w))
+        if r is None: warn.append(f'基本DBにない語（取り込まない）：{w}'); continue
+        new = {}
+        for col, mc in FIX:
+            a, b = cell(r[col]), cell(e[col])
+            if a == b: continue
+            if mc == '判定':
+                if b and b != '対象外': errs.append(f'{w}：⑤ 対象外「{b}」は「対象外」か空欄'); continue
+                new['判定'] = '対象外' if b else '有効'
+            elif not b: warn.append(f'{w}：{col} を空欄にした（取り込まない。⑤を対象外にするときは ⑤ 対象外 に「対象外」）')
+            elif b not in allowed[mc]: errs.append(f'{w}：{col}「{b}」は {"／".join(allowed[mc])} のどれか')
+            else: new[mc] = b
+        for col in INFO_COLS:
+            if col in E.columns and cell(r[col]) != cell(e[col]): info[col] += 1
+        if new: ch.append((w, {col: (cell(r[col]), cell(e[col])) for col, mc in FIX if mc in new}, new))
+    if errs: die('直した値に誤りがあります（manual.tsv は書いていません）\n- ' + '\n- '.join(errs))
+    L = [f'# 確認_直し（{os.path.basename(xlsx)} から取り込む値）', '', f'- 取り込む語：{len(ch)}語' + ('（--check：manual.tsv は書いていない）' if check else '')]
+    L += mdtab([(w, '／'.join(f'{c}：{a or "（空欄）"}→{b or "（空欄）"}' for c, (a, b) in d.items())) for w, d, _ in ch], ['KW', '直した値（今の判定→直した値）'])
+    if warn: L += ['', '注意'] + ['- ' + x for x in warn]
+    if info: L += ['', '取り込まない列の違い（判定の根拠や①-bは設定で直す：①-bは tags.tsv、⑤の理由は rules.tsv）'] + [f'- {c}：{v}語' for c, v in info.items()]
+    if ch and not check:
+        p = os.path.join(conf, 'manual.tsv')
+        Mt = tsv(conf, 'manual.tsv', ['KW'], opt=True).fillna('')
+        for c in MANUAL_COLS:
+            if c not in Mt.columns: Mt[c] = ''
+        Mt = Mt[MANUAL_COLS + [c for c in Mt.columns if c not in MANUAL_COLS]]
+        tag = f'基本DBで直した（{os.path.basename(xlsx)}）'
+        for w, _, new in ch:
+            hit = Mt.index[Mt['KW'].map(lambda x: key(x) == key(w))]
+            if len(hit):
+                i = hit[0]
+                for mc, v in new.items(): Mt.at[i, mc] = v
+                old = Mt.at[i, '理由']
+                if '判定' in new: Mt.at[i, '理由'] = f'{tag}（前の理由：{old}）' if old and tag not in old else (old or tag)   # ⑤の理由に出るので、前の判定の理由のままにしない
+                elif tag not in old: Mt.at[i, '理由'] = '／'.join(x for x in (old, tag) if x)
+            else:
+                Mt = pd.concat([Mt, pd.DataFrame([dict(KW=w, 理由=tag, 段階='完成後', **new)])], ignore_index=True).fillna('')
+        with open(p, 'w', encoding='utf-8') as f:   # 読むときと同じく引用符を使わない
+            f.write('\n'.join('\t'.join(str(x).replace('\t', ' ').replace('\n', ' ') for x in row) for row in [list(Mt.columns)] + Mt.values.tolist()) + '\n')
+        # 取り込んだあとの判定：⑤・①-a を直すと ②・③ も決まり直すので、直したExcelと違う値になる語を知らせる
+        db2 = flags(load_conf(conf), st)['db']; c2 = {norm(r['KW']): r for _, r in db2.iterrows()}
+        Ed = {norm(cell(e['KW'])): e for _, e in E.iterrows() if cell(e['KW'])}
+        dd = [(w, '／'.join(f'{col}：{cell(c2[norm(w)][col]) or "（空欄）"}' for col, _ in FIX if cell(c2[norm(w)][col]) != cell(Ed[norm(w)][col])))
+              for w in [x for x, _, _ in ch] if norm(w) in c2]
+        dd = [x for x in dd if x[1]]
+        L += ['', f'- manual.tsv に書いた：{len(ch)}語（理由「{tag}」・段階「完成後」）']
+        if dd: L += ['', '取り込んだあと、直したExcelと違う値になる語（ほかの判定から決まり直した。必要ならその列も直してもう一度 apply）'] + mdtab(dd, ['KW', '取り込んだあとの値'])
+        L += ['', '- 次に flags → build で基本DBを保存し直す（出力のファイル名は新しい日付か末尾 b, c …）']
+    open(os.path.join(st, '確認_直し.md'), 'w').write('\n'.join(L) + '\n')
+    print('\n'.join(L))
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) < 3: print(__doc__ or open(__file__).read().split('\nimport')[0]); sys.exit(1)
@@ -848,4 +945,5 @@ if __name__ == '__main__':
     elif cmd == 'seeds': cmd_seeds(conf, st)
     elif cmd == 'flags': cmd_flags(conf, st)
     elif cmd == 'build': cmd_build(conf, st, a[3])
-    else: die('命令は seeds／fetch／s2／s3／flags／build')
+    elif cmd == 'apply': cmd_apply(conf, st, a[3], '--check' in a)
+    else: die('命令は seeds／fetch／s2／s3／flags／build／apply')
