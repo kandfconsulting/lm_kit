@@ -10,10 +10,12 @@
 | X1 タグIDの表 | （手作業。基本DBの KW分類表から） | p1 の基本DB | x/tag_ids.tsv |
 | X2 顧客側の属性表 | attrs_x.py（列は attrs_schema_x2.tsv） | p2 のペルソナCEP・x/tag_ids.tsv | x/attrs/theme_x2・seg_x2・crit_x2 |
 | X3 事業者側のタグ | biz_tags_x.py（共通の条件の固定IDは common_ids.tsv） | p3 の事業者側DB・x/tag_ids.tsv・x/conf/biz_judge.tsv・biz_words.tsv | x/biz_tags_*.tsv・x/biz_tags_検査_*.md |
+| X4 結合 | base3.py | x/tag_ids.tsv・common_ids.tsv・x/attrs（最新）・x/biz_tags（最新）・基本DB（tag_ids の出典の版）・p3 の提供単位 | x/結合_*.xlsx・x/結合_検査_*.md |
 
 ```
 python3 -I lmkit/base3/attrs_x.py <lm-cases>/cases/iore-gpu-server-x
 python3 -I lmkit/base3/biz_tags_x.py <lm-cases>/cases/iore-gpu-server-x
+python3 -I lmkit/base3/base3.py <lm-cases>/cases/iore-gpu-server-x
 ```
 
 ## X3 事業者側のタグ（biz_tags_x.py）
@@ -25,3 +27,11 @@ python3 -I lmkit/base3/biz_tags_x.py <lm-cases>/cases/iore-gpu-server-x
   - 応えるか：応える（条件を満たすと具体的に示す）／触れているだけ（悩みの提示・言葉が出るだけ・数字なし）／応えない（事業者側DBに「記載なし」「確認できず」とあるときだけ。書いていないだけのものは X4 で空白として扱う）。
 - ④ 人が biz_judge.tsv・biz_words.tsv の 状態 を確定にして再実行。除いて照合を確定して判定語が当たらなくなった 外す の行は出力から消える。
 - 共通の条件（common_ids.tsv）：CM01 価格・費用／CM02 実績・裏付け／CM03 オファー・申込の入口。カテゴリをまたいで同じID（追記だけ）。
+
+## X4 結合（base3.py）
+- 顧客側（属性表 theme・seg・crit と基本DBの KW×タグ）と事業者側（biz_tags の 採否＝採る）を タグID で結合する。共通ブリーフ・照合は読まない。
+- 段階：応える＝○・触れているだけ＝△・応えない＝×。そのブランドにタグの行がない＝空白（表示は空白、区分の判定は × と同じ。2026-12-03 ユーザー判断）。ブランドの値は行の最良。
+- 比較の区分は usp_match/match.py の「比較（商品ごとの最良）」と同じ規則（classify 関数）：差別化の候補・一部と差・同質・弱み・共通の空白・差なし（△）。
+- 自社LPでの扱い：パーツ（LP）と仕様を分けて、今のLPで受けられる／訴求を足せば受けられる（仕様にある）／触れているだけ／記載なし／材料なし。
+- シート：説明・タグ別・テーマ×タグ（テーマのタグ・条件・共通の条件 CM）・セグメント・KW×タグ（KW NO）・根拠_事業者側・条件外の訴求（新タグ候補。tag_ids には足さない。ある／ないで区分）。
+- 止まるとき：基本DB・属性表のタグが tag_ids.tsv にない、該当KW数が tag_ids.tsv と基本DBで違う、自社が1つでない。状態＝案 の事業者側の行があれば警告。
