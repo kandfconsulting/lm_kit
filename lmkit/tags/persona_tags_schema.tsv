@@ -1,0 +1,30 @@
+表	列	作る工程	版	値の形	空のとき	説明
+theme	theme_id	persona_tags	2026.12.03b	テーマID	空	キー。ペルソナCEPの「テーマ×セグメント」の ID
+theme	テーマ名	persona_tags	2026.12.03b	文	空	テーマ×セグメントの「名前」
+theme	テーマの種類	persona_tags	2026.12.03b	CEP／選び方／手段／カテゴリ全般	空	テーマ×セグメントの「種別」（ペルソナCEPの値のまま）
+theme	規模	persona_tags	2026.12.03b	数	空	テーマ×セグメントの「規模」
+theme	主なセグメント	persona_tags	2026.12.03b	SEG00:1.00 の形	空	テーマ×セグメントの「主なセグメント」
+theme	主なタイプ	persona_tags	2026.12.03b	TYP01:0.67 の形	空	テーマ×セグメントの「主なタイプ」
+theme	含むタグ	persona_tags	2026.12.03b	タグ名を「／」区切り	空	CEP・選び方・手段の入口の「含むタグ」（①-b のタグ名）
+theme	タグID	persona_tags	2026.12.03b	タグIDを「・」区切り	空	含むタグを p1/tag_ids.tsv のタグIDにしたもの。カテゴリ全般（含むタグ＝全般）は空
+theme	タグの付け方	persona_tags	2026.12.03b	タグ名の一致／タグなし	空	機械の付け方（事実）
+seg	セグメントID	persona_tags	2026.12.03b	SEG／TYP	空	キー。購買セグメント一覧・選び方のタイプ
+seg	層	persona_tags	2026.12.03b	セグメント／タイプ	空	ペルソナCEPの値のまま
+seg	名前	persona_tags	2026.12.03b	文	空	ペルソナCEPの値のまま
+seg	必須の条件	persona_tags	2026.12.03b	条件を「・」区切り	空	ペルソナCEPの値のまま（条件名に「・」が入ることがある）
+seg	必須の条件ID	persona_tags	2026.12.03b	タグIDを「・」区切り	空	必須の条件をタグ名の最長一致で切ってタグIDにしたもの
+seg	優先の条件	persona_tags	2026.12.03b	条件を「・」区切り	空	ペルソナCEPの値のまま
+seg	優先の条件ID	persona_tags	2026.12.03b	タグIDを「・」区切り	空	優先の条件をタグIDにしたもの
+seg	属性	persona_tags	2026.12.03b	属性名 検索数 を「 / 」区切り	空	購買セグメントの「属性」（肉付け。分ける基準ではない）。タイプの行は空
+seg	属性のタグID	persona_tags	2026.12.03b	タグIDを「・」区切り	空	属性の名前をタグIDにしたもの
+seg	規模の割合	persona_tags	2026.12.03b	0〜1	空	ペルソナCEPの値のまま
+seg	下限未満	persona_tags	2026.12.03b	○／空	空	ペルソナCEPの値のまま
+seg	人物像	persona_tags	2026.12.03b	文	空	ペルソナCEPの値のまま
+crit	区分ID	persona_tags	2026.12.03b	{theme_id}-B13-{連番}	空	キー。ペルソナCEPの「条件の区分_テーマ」
+crit	theme_id	persona_tags	2026.12.03b	テーマID	空	条件の区分_テーマの値のまま
+crit	条件の言葉	persona_tags	2026.12.03b	文	空	こだわり条件のタグ名、または「絞り込み：」＋絞り込み表現のタグ名
+crit	タグID	persona_tags	2026.12.03b	タグID	空	条件の言葉のタグID（絞り込み：は区分＝絞り込み表現から引く）
+crit	セグメント	persona_tags	2026.12.03b	セグメントID	空	値のまま
+crit	区分	persona_tags	2026.12.03b	必須寄り／優先寄り／不明	空	値のまま（推定。判定ではない）
+crit	確度	persona_tags	2026.12.03b	高／中／低	空	値のまま
+crit	根拠	persona_tags	2026.12.03b	文	空	値のまま
