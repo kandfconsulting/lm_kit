@@ -9,8 +9,8 @@
 |---|---|---|---|
 | X1 タグIDの表 | （手作業。基本DBの KW分類表から） | p1 の基本DB | x/tag_ids.tsv |
 | X2 顧客側の属性表 | attrs_x.py（列は attrs_schema_x2.tsv） | p2 のペルソナCEP・x/tag_ids.tsv | x/attrs/theme_x2・seg_x2・crit_x2 |
-| X3 見る用 | biz_db_tagged_x.py | p3 の事業者側DB・x/biz_tags_*.tsv（最新） | x/事業者側DB_タグ付き_*.xlsx（元の写しに、タグの5列とシート タグ_説明・タグ_一覧・タグ×ブランド（式）・タグIDの表を足す。画像・式は残す） |
 | X3 事業者側のタグ | biz_tags_x.py（共通の条件の固定IDは common_ids.tsv） | p3 の事業者側DB・x/tag_ids.tsv・x/conf/biz_judge.tsv・biz_words.tsv | x/biz_tags_*.tsv・x/biz_tags_検査_*.md |
+| X3 見る用 | biz_db_tagged_x.py | p3 の事業者側DB・x/biz_tags_*.tsv（最新） | x/事業者側DB_タグ付き_*.xlsx（元の写しに、タグの5列とシート タグ_説明・タグ_一覧・タグ×ブランド（式）・タグIDの表を足す。画像・式は残す） |
 | X4 結合 | base3.py | x/tag_ids.tsv・common_ids.tsv・x/attrs（最新）・x/biz_tags（最新）・基本DB（tag_ids の出典の版）・p3 の提供単位 | x/結合_*.xlsx・x/結合_検査_*.md |
 
 ```
