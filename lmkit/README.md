@@ -16,9 +16,18 @@
 - channel/sem/explain.py（検索広告・説明資料の前処理）：案件フォルダと検索広告フォルダから、プロセス1〜4と前段・後段の数字と理由を1本の 説明サマリー.md と図（fig1〜fig5.png）・図データ.json にまとめる。説明資料はこの要約だけを読んで書く
 - strategy/（戦略判断。仕様は docs/戦略判断_仕様.md）：add.py（追加データの check／merge）、extract.py（②抜き出し strategy/base/）、overlay.py（②③④と案件の設定を重ねる）、assign.py（strategy_channel_*.tsv）、sheet.py（戦略判断シート HTML、テンプレートは sheet_template.html。商品企画に渡す条件の 商品企画_*.tsv も出す）、rules.tsv（ルールの既定）。雛形は strategy/conf_template（add・conf）
 - channel/tone.py（工程07 共通：LPのトーン）：strategy/add の tone を施策ごとに読み（load）・検査し（check）・シートにする（sheet_rows）。show で読む行を画面に出す。仕様は docs/07_トーン_仕様.md
+- tags/（タグID。手順は tags/README.md）：tag_ids.py（p1/tag_ids.tsv）／biz_tags.py（p3/biz_tags_*.tsv）／biz_db_tagged.py（p3/事業者側DB_タグ付き_*.xlsx。lm-3c-persona の入力）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.02b の版（正本）
+## 2026.12.03 の版（正本）
+タグIDで基本DBと事業者側DBをつなぐ tags/ を足した（ユーザー判断 2026-12-03：試作 work/base3 の X1・X3 を本番の置き場へ。lm-3c-persona まで動けばよい）。既存のスクリプトは変えていない。
+- tags/tag_ids.py：基本DBの KW分類表 → p1/tag_ids.tsv（PN・AT・CR・FL＋連番。追記だけ。lm-search-kw-database の最後）
+- tags/biz_tags.py：事業者側DBのパーツ・仕様にタグIDと「応えるか」を付ける（①判定語→②寄せる・外す→③応えるか→④人が確定。判定は p3/conf/biz_judge.tsv・biz_words.tsv）→ p3/biz_tags_*.tsv（lm-business-db の最後）
+- tags/biz_db_tagged.py：p3/事業者側DB_タグ付き_*.xlsx（lm-3c-persona の入力）。tags/common_ids.tsv＝共通の条件 CM01〜03
+- 手順は tags/README.md。work/base3 の biz_tags_x.py・biz_db_tagged_x.py から置き場（x/ → p1・p3）だけを変えた
+- 確かめたこと：試行案件の写し（基本DB c・事業者側DB）で、tag_ids.py の出力が手で作った表と全列一致（追加日を除く）。新しい版の基本DB d で実行し直してもIDは同じ。確定済みの判定で biz_tags.py の出力が work/base3 の確定版と全行一致。タグ付きの事業者側DBと基本DB・ペルソナCEPの3つで lm-3c-persona の build.py が通り（照合キー一致）、見本の pages.json で check.py（ERR 0）・render.py が通った。既存のスクリプトは変えていないので、ほかの工程の出力は 2026.12.02b と同じ
+
+## 2026.12.02b の版
 2026.12.02 の README・docs・kwdb.py の説明に、実案件の名前と語を書いていたので、架空の例と「試行案件A・B」に差し替えた（扱いの決まり）。判定と出力は 2026.12.02 と同じ。
 
 ## 2026.12.02 の版
