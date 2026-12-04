@@ -700,7 +700,14 @@ def cmd_flags(conf, st):
     M += mdtab(rows, ['①-a', '語数', '検索数', '上位']) + ['']
     M.append('- 判定語なし（知りたい）：' + str(int((db['①-a 根拠語'] == '（判定語なし）').sum())) + '語。上位：' + top(db[db['①-a 根拠語'] == '（判定語なし）'], 10))
     M.append('- 商品語＋判定語なし（知りたい）：' + str(int((db['①-a 根拠語'] == PROD_NOJ).sum())) + '語。上位：' + top(db[db['①-a 根拠語'] == PROD_NOJ], 10))
-    M.append('- 該当0のタグ：' + ('、'.join(t['タグ'] for t in C['T'] if F['tagcnt'][t['タグ']] == 0) or 'なし'))
+    # タグの出どころ：カテゴリ辞書（dictionary-jp）から書き出したタグは確認済みなので、案件で足したタグと分けて見せる（2026.12.04）
+    stg = dict(zip(C['tags']['タグ'], C['tags']['追加した段階'])) if '追加した段階' in C['tags'].columns else {}
+    fromdict = [t for t in C['T'] if str(stg.get(t['タグ'], '')).startswith('辞書')]
+    if fromdict:
+        z = [t['タグ'] for t in fromdict if F['tagcnt'][t['タグ']] == 0]
+        M.append(f'- カテゴリ辞書から来たタグ：{len(fromdict)}（確認済み。該当0は{len(z)}：' + ('、'.join(z) or 'なし') + '）')
+        M.append('- 案件で足したタグ：' + ('、'.join(f"{t['タグ']}（{F['tagcnt'][t['タグ']]}語）" for t in C['T'] if t not in fromdict and t['区分'] != NARROW) or 'なし'))
+    M.append('- 該当0のタグ' + ('（案件で足したもの）' if fromdict else '') + '：' + ('、'.join(t['タグ'] for t in C['T'] if F['tagcnt'][t['タグ']] == 0 and t not in fromdict) or 'なし'))
     blank = db[valid & db[['①-b 悩み', '①-b 属性・状況', '①-b こだわり条件']].isna().all(axis=1)]
     rows = []
     for p in PRIO:
