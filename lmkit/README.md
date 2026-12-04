@@ -1,5 +1,6 @@
 # lmkit（lm-search-kw-database・lm-persona-cep・lm-common-brief・lm-product-db・lm-usp-match の実行スクリプト）
 版はVERSIONのとおり。スキル本文の「スクリプトの取り出し」に従って作業フォルダに展開して使う。
+- kw_db/reuse.py copy／plan／refresh／diff／adopt（前の案件の取得データを使い回す。手順は kw_db/docs/S2.md「前の案件のデータを使う」）
 - kw_db/kwdb.py seeds／fetch／s2／s3／flags／build／apply（基本DB。apply＝完成した基本DBをExcelで直した値を manual.tsv に取り込む。設定の雛形は kw_db/conf_template、①-aの既定は kw_db/purpose.tsv）
 - persona_cep/run_all.sh 基本DB 出力 設定フォルダ（P2〜P6。設定フォルダの group_edit.tsv＝確認①の判断があれば p2.py が当てる）
 - persona_cep/aio_raw.py・ext_cols.py（P7）、handoff.py（P8）、cep_reach.py（CEPの到達率。2026.12.01g に lp-captures の tools/ から移した）
@@ -19,7 +20,17 @@
 - tags/（タグID。手順は tags/README.md）：tag_ids.py（p1/tag_ids.tsv）／persona_tags.py（p2/tags/）／biz_tags.py（p3/biz_tags_*.tsv）／biz_db_tagged.py（p3/事業者側DB_タグ付き_*.xlsx。lm-3c-persona の入力）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.04 の版（正本）
+## 2026.12.04b の版（正本）
+同じカテゴリの前の案件の取得データを使い回す kw_db/reuse.py を足した（ユーザー判断 2026-12-04：コピーは期間を問わない。期間がわかるようにし、検索数かシードKWから取り直して差分を出し、新しい分だけを採用するかを決められるようにする。新しいものはカテゴリ辞書にも返す）。kwdb.py は変えていない。
+- reuse.py：copy（st/raw・manifest をコピーし、取得日を st/reuse.tsv と conf/info.tsv「データの取得元」に残す）／plan（確認_コピー.md、新しいシードだけの intent_seeds.json）／refresh（st_refresh に keyword_info・intent_finder の取り直しの依頼）／diff（確認_差分.md・差分.tsv：新しい語・検索数の変化・出なくなった語）／adopt new|all（新しい語だけ／検索数も新しく）
+- docs/S2.md：「前の案件のデータを使う」の節。辞書へ返すのは dictionary-jp の from-kwdb-data
+- 確かめたこと（試行案件（着圧レギンス）の st をコピー。取り直しは前のデータを加工した模擬データで、LMは呼んでいない）：
+  - コピーだけで作った基本DBは、辞書から書き出した conf で作った基本DB（2026.12.04 の確認）と同じ2,669語。keyword_info の依頼は0語
+  - 新しいシードは、前の案件にない2語（新しい競合1・LPから足した1）だけ
+  - adopt new は新しい3語だけが足され、前の語の検索数は全部そのまま。adopt all は新しい3語に加えて検索数が新しい値に変わった（500語）
+  - 基本情報シートに「データの取得元」（取得期間・コピー日・取り直しの採用のしかた）が出る
+
+## 2026.12.04 の版
 プロセス1（kw_db）でカテゴリ辞書（dictionary-jp）から conf の初版を作り、案件ではLPとの差分だけを足す形にした（ユーザー判断 2026-12-04：シードKW・仕分けは辞書を土台にし、同じカテゴリの2件目以降の作り直しをなくす）。
 - docs/S1.md：dictionary-jp の `export <カテゴリ> <案件> brands-tsv／seeds-tsv／rules-tsv／tags-tsv` で conf/ の初版を作り、LPとWeb検索から差分だけを足す（足した行は「S1（LP）」）。確認1〜3は差分と「要確認」に戻したルールを中心に見せる
 - docs/S4-S6.md：辞書から来たルール・タグは確認済みとして扱い、確認は案件で足したものと空欄の語を中心にする。完成後に `from-kwdb` で確定した conf を辞書へ返す節を足した
