@@ -116,10 +116,14 @@ def analyze(dbf, conf, st):
             if cl == 'A': continue
             key = ''.join(sorted(n(k)))
             if key not in groups or v > groups[key][1] or (v == groups[key][1] and k < groups[key][0]): groups[key] = (k, v)
-        reps = [g[0] for g in sorted(groups.values(), key=lambda g: (ntag.get(g[0], 1) > 1, -g[1], g[0]))][:TH['rep']]
-        hits = got = 0; ev = []
+        cands = [g[0] for g in sorted(groups.values(), key=lambda g: (ntag.get(g[0], 1) > 1, -g[1], g[0]))]
+        reps = []; ev = []
+        for k in cands:   # 取得日が古いSERPの語は飛ばして次の語を代表語にする（保存されたSERPは取り直しても同じため）
+            if n(k) in stale: ev.append(f'{k}：SERPが古い（{stale[n(k)]}）のため次の語へ'); continue
+            reps.append(k)
+            if len(reps) == TH['rep']: break
+        hits = got = 0
         for k in reps:
-            if n(k) in stale: ev.append(f'{k}：SERPが古い（{stale[n(k)]}）'); continue
             if n(k) not in sm:
                 if not small: todo.append((k, '③', t))
                 continue

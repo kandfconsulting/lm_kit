@@ -21,7 +21,11 @@
 - tags/（タグID。手順は tags/README.md）：tag_ids.py（p1/tag_ids.tsv）／persona_tags.py（p2/tags/）／biz_tags.py（p3/biz_tags_*.tsv）／biz_db_tagged.py（p3/事業者側DB_タグ付き_*.xlsx。lm-3c-persona の入力）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.05 の版（正本）
+## 2026.12.05b の版（正本）
+kw_db/link.py：③の代表語のSERPが古い（取得日が365日より前）ときは、その語を飛ばして次の語を代表語にする（保存されたSERPは取り直しても同じ古いものが返るため。2026.12.05 は古い語を数えずに保留になっていた）。ほかは変えていない。
+- 確かめたこと：取得日のない試行データ（着圧レギンス・鉄分サプリ）で link.tsv が 2026.12.05 と一致。取得日を入れた製造派遣で、古い2語を飛ばして次の語が todo に出た
+
+## 2026.12.05 の版
 P1 に S7 つながりの判定（kw_db/link.py）を足し、P2 がそれを読んで入口のないタグを CEP・ペルソナにしないようにした（ユーザー判断 2026-12-05：カテゴリ・ブランドとつながらない一般語がCEP・ペルソナの中心になる問題。判定は P1 の最後に置く形が仕組みとして単純なため）。
 - kw_db/link.py：plan（SERPがまだない語）／fetch（serp の download_url。取得日つき）／judge（p1/link.tsv・確認_S7.md。link_edit.tsv＝人の判断）。設定は conf/link_conf.tsv（カテゴリの語・カテゴリ・ブランド語10語）。手順は kw_db/docs/S7.md
 - persona_cep/p2.py・cep2.py：link.tsv（設定フォルダ。p1/link.tsv の写し）で区分が価値の言葉・未接続・保留のタグは主タグにしない。ほかのタグがない語は「価値の言葉・未接続」シート（ID＝V）に分ける
