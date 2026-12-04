@@ -9,9 +9,21 @@ V='検索数（直近3ヶ月平均）'; MINVOL=100; MINSET=10
 N=lambda s: re.sub(r'\s+',' ',unicodedata.normalize('NFKC',str(s)).lower()).strip()
 db['k']=db['KW'].map(N); db[V]=pd.to_numeric(db[V],errors='coerce').fillna(0)
 ok=db[db['⑤ 対象外'].isna()&(db['①-a 目的']!='利用中')].copy()
+# つながりの判定（kw_db/link.py の p1/link.tsv。5番目の引数）：区分が 価値の言葉・未接続・保留 のタグはCEPの主タグにしない
+LF=sys.argv[4] if len(sys.argv)>4 else ''; LINK={}
+if LF and os.path.exists(LF):
+    _L=pd.read_csv(LF,sep='\t',dtype=str).fillna('')
+    if not {'タグ','区分'}<=set(_L.columns): sys.exit('link.tsv：列 タグ・区分 がありません（kw_db/link.py judge の出力を使う）')
+    LINK={r['タグ']:r['区分'] for _,r in _L.iterrows() if r['区分'] in('価値の言葉','未接続','保留')}
 def main(r):
+    out=[]
     for c in ['①-b 悩み','①-b 属性・状況','①-b こだわり条件']:   # 悩み優先（CEP＝いつ・なぜ探し始めるか）
-        if isinstance(r[c],str) and r[c]: return r[c].split('／')[0]
+        if isinstance(r[c],str) and r[c]:
+            for t in r[c].split('／'):
+                if c=='①-b こだわり条件' or t not in LINK: return t
+                out.append(t)
+            if not LINK: return r[c].split('／')[0]
+    if out: return f'{LINK[out[0]]}：{out[0]}'   # 入口のないタグだけの語（cep2.py で「価値の言葉・未接続」に分ける）
     return '全般'
 cat=ok[ok['区分']=='カテゴリ'].copy(); cat['tag']=cat.apply(main,axis=1)
 cat['g0']=cat['② ジャーニー']+'×'+cat['①-a 目的']+'×'+cat['tag']
@@ -163,6 +175,8 @@ summary=pd.DataFrame([
  ('精度のフラグ',f'KW数3未満／セット{MINSET}本未満／1語が検索数の80%以上／小グループを寄せた'),
  ('件数',f'グループ{len(gdf)}、うちセットあり{(gdf["セット本数"]>0).sum()}、セット{MINSET}本未満{(gdf["セット本数"]<MINSET).sum()}。セット計{tot_sets}本、両方そろう組{both/tot_sets:.0%}'),
 ],columns=['項目','内容'])
+if LINK:
+    summary=pd.concat([summary,pd.DataFrame([('つながりの判定',f'link.tsv（kw_db/link.py）で区分が価値の言葉・未接続・保留のタグ（{"・".join(sorted(LINK))}）は主タグにしない。ほかに悩み・属性・こだわり条件がなければ「区分：タグ」のグループにする（CEPにしない）')],columns=['項目','内容'])],ignore_index=True)
 if edits:
     nop=Counter(e['操作'] for e in edits)
     summary=pd.concat([summary,pd.DataFrame([('人の編集（確認①）',f'group_edit.tsv の判断 {len(edits)}件（'+'・'.join(f'{k}{v}' for k,v in nop.items())+'）を、小グループを寄せた後に当てた。GIDは編集前の番号を残し、まとめたGIDは消え、分けた分は「元のGID-2」以降になる。除いたグループの語は経路では⑤と同じく飛ばす'+(f'（{ex_kw}語・月{ex_vol:,.0f}）' if ex_kw else '')+'。判断と理由は「グループの編集」シート')],columns=['項目','内容'])],ignore_index=True)

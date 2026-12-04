@@ -1,5 +1,6 @@
 # lmkit（lm-search-kw-database・lm-persona-cep・lm-common-brief・lm-product-db・lm-usp-match の実行スクリプト）
 版はVERSIONのとおり。スキル本文の「スクリプトの取り出し」に従って作業フォルダに展開して使う。
+- kw_db/link.py plan／fetch／judge（S7 つながりの判定 → p1/link.tsv。手順は kw_db/docs/S7.md）
 - kw_db/reuse.py copy／plan／refresh／diff／adopt（前の案件の取得データを使い回す。手順は kw_db/docs/S2.md「前の案件のデータを使う」）
 - kw_db/kwdb.py seeds／fetch／s2／s3／flags／build／apply（基本DB。apply＝完成した基本DBをExcelで直した値を manual.tsv に取り込む。設定の雛形は kw_db/conf_template、①-aの既定は kw_db/purpose.tsv）
 - persona_cep/run_all.sh 基本DB 出力 設定フォルダ（P2〜P6。設定フォルダの group_edit.tsv＝確認①の判断があれば p2.py が当てる）
@@ -20,7 +21,20 @@
 - tags/（タグID。手順は tags/README.md）：tag_ids.py（p1/tag_ids.tsv）／persona_tags.py（p2/tags/）／biz_tags.py（p3/biz_tags_*.tsv）／biz_db_tagged.py（p3/事業者側DB_タグ付き_*.xlsx。lm-3c-persona の入力）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.04c の版（正本）
+## 2026.12.05 の版（正本）
+P1 に S7 つながりの判定（kw_db/link.py）を足し、P2 がそれを読んで入口のないタグを CEP・ペルソナにしないようにした（ユーザー判断 2026-12-05：カテゴリ・ブランドとつながらない一般語がCEP・ペルソナの中心になる問題。判定は P1 の最後に置く形が仕組みとして単純なため）。
+- kw_db/link.py：plan（SERPがまだない語）／fetch（serp の download_url。取得日つき）／judge（p1/link.tsv・確認_S7.md。link_edit.tsv＝人の判断）。設定は conf/link_conf.tsv（カテゴリの語・カテゴリ・ブランド語10語）。手順は kw_db/docs/S7.md
+- persona_cep/p2.py・cep2.py：link.tsv（設定フォルダ。p1/link.tsv の写し）で区分が価値の言葉・未接続・保留のタグは主タグにしない。ほかのタグがない語は「価値の言葉・未接続」シート（ID＝V）に分ける
+- persona_cep/persona2.py：link.tsv があるとき、入口のないタグはペルソナの材料にしない。基準に「本人（どこ・いつ）」（ペルソナにしない）を足し、本人は5%以上なら独立
+- persona_cep/aio_raw.py：6番目の引数に p1/st/link を渡すと S7 のSERPのAIOを先に使う（P7の二重取得を避ける）
+- run_all.sh：設定フォルダの link.tsv を p2.py・persona2.py に渡す。segment.py（購買セグメント）は変えていない
+- 確かめたこと：
+  - link.tsv なしで、製造派遣・着圧レギンスの P2（run_all.sh）の出力が 2026.12.04c と全シート一致。aio_raw.py も6番目の引数なしで全シート一致
+  - link.tsv ありで3案件を実行。製造派遣：たくさん稼ぎたい・女性が価値の言葉（V）、ペルソナはP1のみ（地域を指定は本人（どこ・いつ））。着圧レギンス：脚痩せ・下半身が価値の言葉、むくみはCEP（③ 2/3）。鉄分サプリ：フェリチン低いが保留（③の2語が未取得）、ほかはCEP
+  - 着圧レギンスのむくみは境目（AIO_RAW の本文では 1/3、SERP では 2/3）。しきい値は仮
+  - group_edit.tsv（確認①）は link.tsv でグループが変わるため作り直しになる（製造派遣で前の判断が当たらなくなった）。S7 は確認①より前に済ませる
+
+## 2026.12.04c の版
 前の案件のデータを使うとき、経路を取り直すかを必ず確認するようにした（ユーザー判断 2026-12-04：差分だけ取ると大きく変わる可能性があるのは経路）。kwdb.py は変えていない。
 - reuse.py：plan に経路の起点ごとの取得日・本数・起点案に入るか・未取得の新しい起点と、取り直しの確認（★）を出す（st/path_status.tsv）。refresh に path（起点を選べる）。diff に起点ごとの経路の変化（本数・同じ経路の割合・語の重なり・新しく出た語・出なくなった語。★＝語の重なり50%未満）。adopt に --path replace|keep（経路を取り直したら必須。replace は同じ起点の前の経路を使わず、reuse.tsv に「置き換え」と残す）。経路だけを取り直したとき diff が止まる不具合を直した
 - docs/S2.md・S3.md：経路の取り直しの確認を S3 の path_finder の前に置いた（「確認:P1-S3」が既定で進むでも止める）

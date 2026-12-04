@@ -17,7 +17,8 @@ D=read_db(dbf,sheet_name=None); db,raw,p,kb,info=D['基本DB'],D['KW_RAW'],D['�
 target=info.loc[info['項目']=='ターゲット','内容'].iloc[0]
 t2k=dict(zip(kb['タグ'],kb['区分']))
 g['区分']=g['①-b 主タグ'].map(t2k).fillna('全般')
-g['種別']=g.apply(lambda r:'CEP' if r['区分'] in('悩み','属性・状況') else ('手段' if r['①-b 主タグ'] in SHUDAN else ('カテゴリ全般' if r['区分']=='全般' else '選び方')),axis=1)
+LINKP=('価値の言葉：','未接続：','保留：')   # p2.py がつながりの判定（link.tsv）で分けたグループ
+g['種別']=g.apply(lambda r:r['①-b 主タグ'].split('：')[0] if str(r['①-b 主タグ']).startswith(LINKP) else ('CEP' if r['区分'] in('悩み','属性・状況') else ('手段' if r['①-b 主タグ'] in SHUDAN else ('カテゴリ全般' if r['区分']=='全般' else '選び方'))),axis=1)
 tv=g.groupby(['種別','①-b 主タグ'])['合計検索数'].sum()
 pdc=pd.read_csv(sys.argv[4],sep='\t'); t2b=dict(zip(pdc['タグ'],pdc['基準']))   # ペルソナ辞書の基準（家族／ライフステージ／本人）
 attrv={t:v for (k,t),v in tv.items() if k=='CEP' and t2k.get(t)=='属性・状況'}
@@ -30,14 +31,16 @@ def attr_target(t):
 def unit(r):
     t=r['①-b 主タグ']
     if r['区分']=='属性・状況': return attr_target(t)
+    if r['種別'] in('価値の言葉','未接続','保留'): return t
     if r['種別'] in('CEP','選び方') and tv[(r['種別'],t)]<MINV:
         return 'その他の'+('悩み' if r['区分']=='悩み' else '属性・状況' if r['区分']=='属性・状況' else '選び方')
     return 'カテゴリ全般' if r['種別']=='カテゴリ全般' else t
 g['単位']=g.apply(unit,axis=1)
 uv=g.groupby(['種別','単位'])['合計検索数'].sum().reset_index().sort_values(['種別','合計検索数'],ascending=[True,False])
-ids={}; c=s=0
+ids={}; c=s=v_=0
 for _,r in uv.iterrows():
     if r['種別']=='CEP': c+=1; ids[r['単位']]=f'C{c:02d}'
+    elif r['種別'] in('価値の言葉','未接続','保留'): v_+=1; ids[r['単位']]=f'V{v_:02d}'
     else: s+=1; ids[r['単位']]=f'S{s:02d}'
 g['ID']=g['単位'].map(ids); g2u=dict(zip(g['GID'],g['ID']))
 km['ID']=km['GID'].map(g2u); db['k']=db['KW'].map(N); km['k']=km['KW'].map(N)
@@ -93,9 +96,11 @@ defs=pd.DataFrame([
  ('ターゲットとの照合',f'基本情報のターゲット（{target}）と照らし、合う／要確認と理由を書く。要確認は人が判断する'),
  ('精度のフラグ',f'経路本数{MINPATH}本未満／起点KWを含む経路が半数以上／1語が検索数の50%以上'),
  ('使っていないデータ','AIO原文・知恵袋・アンケート・第三者データ。推測の部分は、これらで置き換える前提'),
-],columns=['項目','内容'])
+]+([('つながりの判定','link.tsv（kw_db/link.py）で入口のないタグ（価値の言葉・未接続・保留）だけを持つ語は、CEPにせず「価値の言葉・未接続」シートに分ける（ID＝V）。価値の言葉は訴求・共通ブリーフの言葉として使い、未接続は量の順位から外し、保留はデータを足して判定し直す')] if (g['種別'].isin(['価値の言葉','未接続','保留'])).any() else []),columns=['項目','内容'])
 with pd.ExcelWriter(agf,engine='openpyxl',mode='a',if_sheet_exists='replace') as w:
     out[out['種別']=='CEP'].drop(columns='種別').to_excel(w,sheet_name='CEP',index=False)
-    out[out['種別']!='CEP'].rename(columns={'ターゲットとの照合':'備考'}).to_excel(w,sheet_name='選び方・手段の入口',index=False)
+    VK=out['種別'].isin(['価値の言葉','未接続','保留'])
+    out[(out['種別']!='CEP')&~VK].rename(columns={'ターゲットとの照合':'備考'}).to_excel(w,sheet_name='選び方・手段の入口',index=False)
+    if VK.any(): out[VK].rename(columns={'ターゲットとの照合':'備考'}).to_excel(w,sheet_name='価値の言葉・未接続',index=False)   # つながりの判定（link.tsv）があるときだけ
     defs.to_excel(w,sheet_name='CEPの定義',index=False)
 print(out[['種別','ID','名前','含むタグ','規模（合計検索数）','経路本数（カテゴリ起点）','時期（カテゴリ比の指数1.2以上の月）','精度のフラグ']].to_string(index=False))

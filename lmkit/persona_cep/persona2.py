@@ -26,14 +26,23 @@ nm=pd.read_csv(namef,sep='\t').set_index('主タグ') if os.path.exists(namef) e
 ok=db[db['⑤ 対象外'].isna()&(db['①-a 目的']!='利用中')].copy(); ok['k']=ok['KW'].map(N)
 ok=ok[~((ok['区分']=='カテゴリ')&~ok['k'].isin(set(kmap['KW'].map(N))))].copy()   # 確認①で除いたグループの語（グループ_KW対応にないカテゴリの語）は数えない（購買セグメントと同じ）
 tot=ok[V].sum()
-tl=lambda r,c: str(r[c]).split('／') if isinstance(r[c],str) else []
+# つながりの判定（kw_db/link.py の p1/link.tsv。5番目の引数）があるとき：入口のないタグ（価値の言葉・未接続・保留）はペルソナの材料にしない。
+# 基準は 家族／ライフステージ／本人／本人（どこ・いつ） のどれか。本人（どこ・いつ）＝地域・場面・時期はペルソナにしない。本人は有効な検索数の5%以上なら独立させる
+LF=sys.argv[5] if len(sys.argv)>5 else ''; LINK=set(); LMODE=bool(LF and os.path.exists(LF)); HONIN_MIN=0.05; WHERE='本人（どこ・いつ）'
+if LMODE:
+    _L=pd.read_csv(LF,sep='\t',dtype=str).fillna('')
+    LINK={r['タグ'] for _,r in _L.iterrows() if r['区分'] in('価値の言葉','未接続','保留')}
+    bad=[f'{t}（{b}）' for t,b in t2b.items() if b not in('家族','ライフステージ','本人',WHERE)]
+    if bad: sys.exit('ペルソナ辞書の基準は 家族／ライフステージ／本人／本人（どこ・いつ） のどれか（つながりの判定を使うとき）：'+'・'.join(bad))
+    pdict=pdict[~pdict['タグ'].isin(LINK)&(pdict['基準']!=WHERE)].copy(); t2b=dict(zip(pdict['タグ'],pdict['基準']))
+tl=lambda r,c: [t for t in str(r[c]).split('／') if t not in LINK] if isinstance(r[c],str) else []
 ok['attr']=ok.apply(lambda r:tl(r,'①-b 属性・状況'),axis=1); ok['nay']=ok.apply(lambda r:tl(r,'①-b 悩み'),axis=1)
 # 手順1：属性・状況のタグを1つずつ候補にする（本人の基準のタグは本人ペルソナの一部として扱う）
 tagvol=lambda tags: ok[ok['attr'].map(lambda a: bool(set(a)&set(tags)))][V].sum()
-groups={}   # 候補名 -> タグの集合
+groups={}; log=[]   # 候補名 -> タグの集合
 for t in pdict['タグ']:
     if t2b[t]!='本人': groups[t]={t}
-log=[]
+    elif LMODE and tagvol({t})/tot>=HONIN_MIN: groups[t]={t}; log.append(f'{t}：本人だが{HONIN_MIN:.0%}以上なので独立')
 # 手順2：0.5%未満の候補は、同じ基準の中で一番大きい候補に寄せる（寄せた後も0.5%未満なら手順3）
 for b in [x for x in pdict['基準'].unique() if x!='本人']:
     cs=sorted([c for c in groups if t2b[c]==b],key=lambda c:-tagvol(groups[c]))
@@ -43,7 +52,7 @@ for b in [x for x in pdict['基準'].unique() if x!='本人']:
         if tagvol(groups[c])/tot<MINSHARE:
             groups[head]|=groups.pop(c); log.append(f'{c}→{head}（同じ基準：{b}）')
 # 手順3：それでも0.5%未満の候補は本人ペルソナに寄せる
-honin={t for t in pdict['タグ'] if t2b[t]=='本人'}
+honin={t for t in pdict['タグ'] if t2b[t]=='本人' and t not in groups}
 for c in list(groups):
     if tagvol(groups[c])/tot<MINSHARE:
         honin|=groups.pop(c); log.append(f'{c}→本人（同じ基準に寄せる先がない）')
@@ -127,7 +136,8 @@ defs=pd.DataFrame([
  ('R5 典型的な経路','ペルソナの語を含む経路から、カテゴリ起点を優先し、含むペルソナの語が同じ経路は1本にまとめ、ペルソナの語が多い順に3本'),
  ('R6 精度のフラグ','カテゴリ起点の経路10本未満／経路の半数以上が競合起点／1語が検索数の30%以上'),
  ('層のつながり','CEP⊃グループ⊃KWは入れ子。ペルソナ（属性＝誰か）とCEP（悩み優先＝いつ・なぜ）は別の軸で、多対多（ペルソナ×CEPのシート）。選び方・手段の入口はどのペルソナにも共通する層で、タグの線（重視する点のこだわり条件）と経路の線（ペルソナの語の次に出る選び方）でつなぐ'),
- ('対象にならない語',f'有効な検索数の{none/tot:.0%}は悩み・属性の語を含まず、どのペルソナにも入らない'),
+ ('対象にならない語',f'有効な検索数の{none/tot:.0%}は悩み・属性の語を含まず、どのペルソナにも入らない'+(f'（つながりの判定で入口のないタグ {"・".join(sorted(LINK))} は数えない）' if LINK else '')),
+]+([('つながりの判定（link.tsv）',f'入口のないタグ（価値の言葉・未接続・保留）はペルソナの材料にしない。基準「本人（どこ・いつ）」（地域・場面・時期）はペルソナにせずCEP・選び方の条件として扱う。基準「本人」のタグは有効な検索数の{HONIN_MIN:.0%}以上なら独立したペルソナにする')] if LINK else [])+[
  ('使っていないデータ','AIO原文・知恵袋・アンケート・第三者データ。推測の列は、これらで置き換える前提'),
 ],columns=['項目','内容'])
 pdsheet=pdict.copy(); pdsheet['ペルソナ']=pdsheet['タグ'].map(t2p); pdsheet['該当KW数']=pdsheet['タグ'].map(lambda t:int(ok['attr'].map(lambda a:t in a).sum()))
