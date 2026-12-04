@@ -19,7 +19,17 @@
 - tags/（タグID。手順は tags/README.md）：tag_ids.py（p1/tag_ids.tsv）／persona_tags.py（p2/tags/）／biz_tags.py（p3/biz_tags_*.tsv）／biz_db_tagged.py（p3/事業者側DB_タグ付き_*.xlsx。lm-3c-persona の入力）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.03b の版（正本）
+## 2026.12.04 の版（正本）
+プロセス1（kw_db）でカテゴリ辞書（dictionary-jp）から conf の初版を作り、案件ではLPとの差分だけを足す形にした（ユーザー判断 2026-12-04：シードKW・仕分けは辞書を土台にし、同じカテゴリの2件目以降の作り直しをなくす）。
+- docs/S1.md：dictionary-jp の `export <カテゴリ> <案件> brands-tsv／seeds-tsv／rules-tsv／tags-tsv` で conf/ の初版を作り、LPとWeb検索から差分だけを足す（足した行は「S1（LP）」）。確認1〜3は差分と「要確認」に戻したルールを中心に見せる
+- docs/S4-S6.md：辞書から来たルール・タグは確認済みとして扱い、確認は案件で足したものと空欄の語を中心にする。完成後に `from-kwdb` で確定した conf を辞書へ返す節を足した
+- docs/設定.md：seeds・rules・tags の初版の作り方を足した
+- kwdb.py：確認_S5.md に「カテゴリ辞書から来たタグ（件数・該当0）」「案件で足したタグ」を分けて出す（追加した段階が「辞書」で始まるタグ）。判定・出力のExcelは変えていない
+- 確かめたこと：
+  - 試行案件（glamorous-pats）の st で、2026.12.03b と本版の flags・build の出力（基本DBの全シート）が、元の conf でも辞書から書き出した conf でも前の版と全行一致（変わったのは確認_S5.md の行だけ）
+  - 元の conf と辞書から書き出した conf（前の案件のS4の判断「要確認→対象外」だけ同じに戻したもの）で比べ、有効な語2,574語が全列一致。違いは医療・病名の9語が「取得後に対象外」から「取得前に対象外」になったことだけ（辞書のルールがS1から効くため。検索数の取得が減る）
+
+## 2026.12.03b の版
 ペルソナCEPにもタグIDを付ける tags/persona_tags.py（列の決まり tags/persona_tags_schema.tsv）を足した（ユーザー判断 2026-12-03）。work/base3 の attrs_x.py から置き場（x/attrs → p2/tags、tag_ids は p1/）と名前（*_x2 → *_tag）だけを変えた。既存のスクリプトは変えていない。
 - 出力：p2/tags/theme_tag_*.tsv・seg_tag_*.tsv・crit_tag_*.tsv（lm-persona-cep の最後）
 - 確かめたこと：試行案件の写し（ペルソナCEP・2026.12.03 の tag_ids.py で作った tag_ids.tsv）で、3表が work/base3 の出力と全行一致。共通ブリーフが書いた属性表 theme_p2・seg_p2・crit_p2 とも同じ列が一致。ほかの工程の出力は 2026.12.03 と同じ
