@@ -20,7 +20,13 @@
 - tags/（タグID。手順は tags/README.md）：tag_ids.py（p1/tag_ids.tsv）／persona_tags.py（p2/tags/）／biz_tags.py（p3/biz_tags_*.tsv）／biz_db_tagged.py（p3/事業者側DB_タグ付き_*.xlsx。lm-3c-persona の入力）
 - usp_match/（照合・訴求。版は usp_match/VERSION）：match_sheet.py（記入用シート）／match.py（条件・判定・訴求の検査と集計）／flow4.py（U5 基本フローの4分類と「商品課題（弱み）」の印。match.py の後に実行）。記入の雛形と例は usp_match/conf_template
 
-## 2026.12.04b の版（正本）
+## 2026.12.04c の版（正本）
+前の案件のデータを使うとき、経路を取り直すかを必ず確認するようにした（ユーザー判断 2026-12-04：差分だけ取ると大きく変わる可能性があるのは経路）。kwdb.py は変えていない。
+- reuse.py：plan に経路の起点ごとの取得日・本数・起点案に入るか・未取得の新しい起点と、取り直しの確認（★）を出す（st/path_status.tsv）。refresh に path（起点を選べる）。diff に起点ごとの経路の変化（本数・同じ経路の割合・語の重なり・新しく出た語・出なくなった語。★＝語の重なり50%未満）。adopt に --path replace|keep（経路を取り直したら必須。replace は同じ起点の前の経路を使わず、reuse.tsv に「置き換え」と残す）。経路だけを取り直したとき diff が止まる不具合を直した
+- docs/S2.md・S3.md：経路の取り直しの確認を S3 の path_finder の前に置いた（「確認:P1-S3」が既定で進むでも止める）
+- 確かめたこと（試行案件（着圧レギンス）のコピー。取り直しは模擬データ）：経路だけの取り直しで、語の重なり20%の起点に★、88%の起点は★なし。--path なしの adopt は止まる。replace で2起点の経路だけが入れ替わり、基本DBを作り直せた。keep で経路は10起点のまま
+
+## 2026.12.04b の版
 同じカテゴリの前の案件の取得データを使い回す kw_db/reuse.py を足した（ユーザー判断 2026-12-04：コピーは期間を問わない。期間がわかるようにし、検索数かシードKWから取り直して差分を出し、新しい分だけを採用するかを決められるようにする。新しいものはカテゴリ辞書にも返す）。kwdb.py は変えていない。
 - reuse.py：copy（st/raw・manifest をコピーし、取得日を st/reuse.tsv と conf/info.tsv「データの取得元」に残す）／plan（確認_コピー.md、新しいシードだけの intent_seeds.json）／refresh（st_refresh に keyword_info・intent_finder の取り直しの依頼）／diff（確認_差分.md・差分.tsv：新しい語・検索数の変化・出なくなった語）／adopt new|all（新しい語だけ／検索数も新しく）
 - docs/S2.md：「前の案件のデータを使う」の節。辞書へ返すのは dictionary-jp の from-kwdb-data
